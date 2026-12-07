@@ -429,15 +429,14 @@ class Backlog
             }
             echo "</select>";
             echo "<div class='form-text sprint-small text-muted'>"
-                . htmlescape(__('A fresh copy is created in the target sprint. The original stays in this sprint.', 'sprint'))
-                . " " . htmlescape(__('Carry-overs into a sprint you are not Scrum Master of are sent to that sprint\'s Scrum Master for approval.', 'sprint'))
+                . htmlescape(__('A copy is placed on the backlog with the chosen sprint proposed, the owner and the carried capacity. The Scrum Master assigns it to the sprint. The original stays in this sprint.', 'sprint'))
                 . "</div>";
         }
         echo "</div>";
         echo "<div class='mb-2'><label class='form-label' for='sprint-plan-reason'>" . __('Reason', 'sprint') . "</label>";
         echo "<input type='text' class='form-control' name='carry_reason' id='sprint-plan-reason' placeholder='"
             . __s('e.g. the ticket was reopened', 'sprint') . "'>";
-        echo "<div class='form-text sprint-small text-muted'>" . __('Shown to the Scrum Master with your request.', 'sprint') . "</div></div>";
+        echo "<div class='form-text sprint-small text-muted'>" . __('Kept with the carry-over, for the Scrum Master who assigns it.', 'sprint') . "</div></div>";
 
         echo "</div>";
         echo "<div class='modal-footer'>";
@@ -816,6 +815,62 @@ HTML;
         return $gaps;
     }
 
+    /** Days this row has been on the backlog (0 without a creation date). */
+    public static function ageDays(array $row): int
+    {
+        if (empty($row['date_creation'])) {
+            return 0;
+        }
+        return max(0, (int)floor((time() - strtotime((string)$row['date_creation'])) / DAY_TIMESTAMP));
+    }
+
+    /** Unplanned for longer than the configured aging threshold. */
+    public static function isAging(array $row): bool
+    {
+        $limit = Config::getBacklogAgingDays();
+        return $limit > 0
+            && (int)($row['proposed_sprints_id'] ?? 0) <= 0
+            && (int)($row['is_parked'] ?? 0) !== 1
+            && self::ageDays($row) >= $limit;
+    }
+
+    /**
+     * A proposal that can no longer happen: the proposed sprint is over
+     * (completed, cancelled, gone or past its end date). Such an item was
+     * left behind at the kick-off and has to move to a coming sprint.
+     */
+    public static function isStaleProposal(array $row): bool
+    {
+        global $DB;
+        static $over = [];
+
+        $sid = (int)($row['proposed_sprints_id'] ?? 0);
+        if ($sid <= 0 || (int)($row['plugin_sprint_sprints_id'] ?? 0) > 0) {
+            return false;
+        }
+        if (!isset($over[$sid])) {
+            $over[$sid] = true;
+            foreach ($DB->request([
+                'SELECT' => ['status', 'date_end'],
+                'FROM'   => Sprint::getTable(),
+                'WHERE'  => ['id' => $sid],
+            ]) as $s) {
+                $end = substr((string)($s['date_end'] ?? ''), 0, 10);
+                $over[$sid] = !in_array($s['status'], [Sprint::STATUS_ACTIVE, Sprint::STATUS_PLANNED], true)
+                    || ($end !== '' && $end < date('Y-m-d'));
+            }
+        }
+        return $over[$sid];
+    }
+
+    /** Badge for isStaleProposal(): red, with what to do about it. */
+    public static function renderStaleBadge(string $sprintName): string
+    {
+        return "<span class='sprint-stale-badge' title='"
+            . htmlescape(sprintf(__('Proposed for %s, a sprint that is over. Move it to a coming sprint.', 'sprint'), $sprintName)) . "'>"
+            . "<i class='fas fa-triangle-exclamation' aria-hidden='true'></i> " . __s('Sprint is over', 'sprint') . "</span>";
+    }
+
     /** Translated labels for the planningGaps() keys. */
     public static function planningGapLabels(): array
     {
@@ -850,10 +905,21 @@ HTML;
             . htmlescape(sprintf(__('Missing: %s', 'sprint'), $missing)) . "</span>";
     }
 
-    /** Personal backlog view of the current user: 'queue' (default) or 'planning'. */
+    /** The backlog views, in the order of the switch. */
+    public const VIEWS = ['board', 'queue', 'planning'];
+
+    /**
+     * Personal backlog view of the current user: 'board' (the cockpit,
+     * default), 'queue' (the ranked list) or 'planning' (forecasts).
+     */
     public static function viewMode(): string
     {
-        return UserPref::get(self::VIEW_PREF, 'queue') === 'planning' ? 'planning' : 'queue';
+        // Opened from a sprint's checklist: the board, at that sprint's column.
+        if ((int)($_GET['focus_sprint'] ?? 0) > 0) {
+            return 'board';
+        }
+        $view = UserPref::get(self::VIEW_PREF, 'board');
+        return in_array($view, self::VIEWS, true) ? $view : 'board';
     }
 
     /** Give the first <select>/<input> of a rendered helper an id, for <label for>. */
@@ -905,8 +971,9 @@ HTML;
         echo "<h2 class='mb-0'><i class='" . self::getIcon() . "' aria-hidden='true'></i> " . self::getTypeName(2) . "</h2>";
         echo "<div class='btn-group btn-group-sm sprint-backlog-viewmode' role='group' aria-label='" . __s('Backlog view', 'sprint') . "'>";
         foreach ([
-            'queue'    => ['fas fa-list-check', __('Work queue', 'sprint'), __('The backlog items first — forecasts and requests stay out of the way', 'sprint')],
-            'planning' => ['fas fa-chart-simple', __('Planning', 'sprint'), __('Approval requests, capacity forecast and inflow/outflow above the backlog items', 'sprint')],
+            'board'    => ['fas fa-table-columns', __('Board', 'sprint'), __('Unplanned work on the left, one column per sprint, grouped per project', 'sprint')],
+            'queue'    => ['fas fa-list-check', __('List', 'sprint'), __('The ranked backlog per category, to set the team order', 'sprint')],
+            'planning' => ['fas fa-chart-simple', __('Forecast', 'sprint'), __('Approval requests, capacity forecast and inflow/outflow above the backlog items', 'sprint')],
         ] as $mode => [$icon, $label, $tip]) {
             echo "<input type='radio' class='btn-check' name='sprint-backlog-viewmode' id='sprint-backlog-viewmode-{$mode}' value='{$mode}'"
                 . ($view === $mode ? ' checked' : '') . ">";
@@ -918,8 +985,19 @@ HTML;
                 . "</label>";
         }
         echo "</div>";
+        $exportUrl = Plugin::getWebDir('sprint') . '/front/backlog.export.php';
+        echo "<div class='dropdown sprint-backlog-export'>"
+            . "<button type='button' class='btn btn-sm btn-outline-secondary dropdown-toggle' data-bs-toggle='dropdown' aria-expanded='false' "
+            . "title='" . __s('Download the project progress and the sprint planning, for a presentation or a report', 'sprint') . "'>"
+            . "<i class='fas fa-file-export me-1' aria-hidden='true'></i>" . __s('Export', 'sprint') . "</button>"
+            . "<ul class='dropdown-menu dropdown-menu-end'>"
+            . "<li><a class='dropdown-item' href='" . htmlescape($exportUrl . '?format=md') . "'>"
+            . "<i class='fab fa-markdown me-2' aria-hidden='true'></i>" . __s('Markdown (for presentations)', 'sprint') . "</a></li>"
+            . "<li><a class='dropdown-item' href='" . htmlescape($exportUrl . '?format=csv') . "'>"
+            . "<i class='fas fa-file-csv me-2' aria-hidden='true'></i>" . __s('CSV (for Excel)', 'sprint') . "</a></li>"
+            . "</ul></div>";
         echo "</div>";
-        echo "<p class='text-muted'>"
+        echo "<p class='text-muted sprint-backlog-intro'>"
             . __('Items waiting to be planned. Edit an item to set its owner, estimate and proposed sprint. The item stays here until it is assigned to that sprint.', 'sprint')
             . "</p>";
 
@@ -928,19 +1006,23 @@ HTML;
 
         if (count($requests) > 0) {
             echo "<div class='sprint-backlog-requests-hint sprint-zone-queue alert alert-warning py-2 sprint-small text-start'"
-                . ($view === 'queue' ? '' : " hidden") . ">"
+                . ($view === 'planning' ? " hidden" : '') . ">"
                 . "<i class='fas fa-bell me-1' aria-hidden='true'></i>"
                 . htmlescape(sprintf(
                     _n('%d request is waiting for your approval.', '%d requests are waiting for your approval.', count($requests), 'sprint'),
                     count($requests)
                 ))
                 . " <button type='button' class='btn btn-link btn-sm p-0 align-baseline sprint-backlog-goto-planning'>"
-                . __s('Show in Planning', 'sprint') . "</button></div>";
+                . __s('Show in Forecast', 'sprint') . "</button></div>";
         }
 
         echo "<div class='sprint-backlog-zone-planning'" . ($view === 'planning' ? '' : " hidden") . ">";
         // Pending assign requests for the sprints this user is Scrum Master of.
         SprintRequest::renderPanel();
+        // The forecast to walk through with a customer: key figures, the
+        // roadmap per sprint and the progress per project. Planning shows
+        // no single items, the ranked list is the List view.
+        self::renderForecastCard($view === 'planning');
         // Prognosis views: category × sprint matrix + weekly inflow/outflow.
         // The matrix is only fetched once the Planning view is opened.
         self::renderCategoryDashboard($view !== 'planning');
@@ -969,7 +1051,7 @@ HTML;
             $readyItems[] = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'sprint' => $sid];
         }
 
-        echo "<div class='sprint-backlog-itemsbar'>";
+        echo "<div class='sprint-backlog-itemsbar sprint-zone-list'" . ($view === 'queue' ? '' : ' hidden') . ">";
         echo "<h3 class='sprint-backlog-itemsbar-title'>"
             . "<i class='fas fa-list' aria-hidden='true'></i> " . __('Backlog items', 'sprint')
             . " <span class='badge bg-secondary sprint-backlog-count'>" . count($items) . "</span></h3>";
@@ -995,6 +1077,14 @@ HTML;
         // so one filter, one result count and one reset cover them all.
         self::renderFilterBar($typeLabels, $owners, $sprintNames, $canedit);
 
+        // The cockpit: unplanned on the left, a column per sprint.
+        echo "<div class='sprint-backlog-zone-board sprint-zone-board'" . ($view === 'board' ? '' : ' hidden') . ">";
+        BacklogBoard::render($canedit);
+        echo "</div>";
+
+        // The ranked list. It stays in the page in every view: the board's
+        // Assign and Request buttons run through these rows.
+        echo "<div class='sprint-backlog-zone-list sprint-zone-list'" . ($view === 'queue' ? '' : ' hidden') . ">";
         self::renderBlockedSection($blocked, $canedit, $typeLabels, $tagsById, $sprintNames);
 
         // One collapsible section per admin-defined category ("mini kanban"),
@@ -1052,6 +1142,7 @@ HTML;
             . "<button type='button' class='btn btn-sm btn-outline-secondary sprint-backlog-filter-reset'>"
             . SprintIcon::html(SprintIcon::REJECT, 'me-1') . "" . __s('Reset filters', 'sprint') . "</button>"
             . "</div>";
+        echo "</div>";
 
         echo "</div>";
 
@@ -1086,7 +1177,7 @@ HTML;
         $prefName  = self::VIEW_PREF;
         $userId    = (int)Session::getLoginUserID();
         $lblClose  = addslashes(__('Close'));
-        $viewJs    = $view === 'planning' ? 'planning' : 'queue';
+        $viewJs    = in_array($view, self::VIEWS, true) ? $view : 'board';
         // Texts js/sprint.js needs on this page only.
         $i18n      = json_encode(
             ['categoryAllPlanned' => __('Everything in this category is planned', 'sprint')],
@@ -1120,7 +1211,7 @@ window.sprintI18n = Object.assign(window.sprintI18n || {}, {$i18n});
 
     function readFilters() {
         var out = {};
-        jQuery('.sprint-backlog-filter').first().find('.sf-text, .sf-type, .sf-owner, .sf-sprint, .sf-tag').each(function(){
+        jQuery('.sprint-backlog-filter').first().find('.sf-text, .sf-type, .sf-owner, .sf-sprint, .sf-tag, .sf-plan').each(function(){
             var key = (this.className.match(/\\bsf-[a-z]+\\b/) || [''])[0];
             if (key && this.value) { out[key] = this.value; }
         });
@@ -1175,10 +1266,13 @@ window.sprintI18n = Object.assign(window.sprintI18n || {}, {$i18n});
     // Work queue / Planning switch.
     var currentView = '{$viewJs}';
     function applyView(view) {
-        currentView = view === 'planning' ? 'planning' : 'queue';
+        currentView = (view === 'planning' || view === 'queue') ? view : 'board';
         jQuery('.sprint-backlog-page').attr('data-view', currentView);
         jQuery('.sprint-backlog-zone-planning').prop('hidden', currentView !== 'planning');
-        jQuery('.sprint-zone-queue').prop('hidden', currentView !== 'queue');
+        jQuery('.sprint-zone-queue').prop('hidden', currentView === 'planning');
+        jQuery('.sprint-zone-board').prop('hidden', currentView !== 'board');
+        jQuery('.sprint-zone-list').prop('hidden', currentView !== 'queue');
+        if (currentView === 'planning' && window.sprintBacklogReloadForecast) { window.sprintBacklogReloadForecast(); }
         jQuery('#sprint-backlog-viewmode-' + currentView).prop('checked', true);
         var \$dash = jQuery('.sprint-backlog-dash-body');
         if (currentView === 'planning' && \$dash.attr('data-stale') === '1' && window.sprintBacklogReloadMatrix) {
@@ -1699,9 +1793,10 @@ HTML;
     }
 
     jQuery(document).on('click', '.sprint-backlog-edit-btn', function(){
-        var \$row = jQuery(this).closest('tr.sprint-backlog-row');
+        // A list row or a board card: both carry the same data-* set.
+        var \$row = jQuery(this).closest('tr.sprint-backlog-row, .sprint-backlog-card');
         if (!\$row.length) { return; }
-        var itemId = parseInt(\$row.data('item-id'), 10) || 0;
+        var itemId = parseInt(\$row.attr('data-item-id'), 10) || 0;
         if (itemId <= 0) { return; }
         \$opener = jQuery(this);
 
@@ -1847,7 +1942,7 @@ HTML;
     // without a page load. Only a blocked/parked tier change still reloads
     // (keeping filters and scroll position), because those lists use a
     // different table layout.
-    function refreshRow(itemId, done) {
+    function refreshRow(itemId, done, quiet) {
         jQuery.ajax({
             url: "{$rowUrl}", type: 'GET', dataType: 'json', cache: false,
             data: { id: itemId }
@@ -1882,12 +1977,18 @@ HTML;
             // Re-apply the active filters to the fresh row.
             var \$text = jQuery('.sprint-backlog-filter .sf-text');
             if (\$text.length) { \$text[0].dispatchEvent(new Event('input', { bubbles: true })); }
-            if (window.sprintBacklogRefreshSections) { window.sprintBacklogRefreshSections(); }
-            if (window.sprintBacklogReloadMatrix) { window.sprintBacklogReloadMatrix(); }
+            // A batch (quiet) refreshes the page-wide parts once, at its end.
+            if (!quiet) { refreshAround(); }
             if (done) { done(\$new); }
         }).fail(function(){ reloadPage(); });
     }
+    function refreshAround() {
+        if (window.sprintBacklogRefreshSections) { window.sprintBacklogRefreshSections(); }
+        if (window.sprintBacklogReloadMatrix) { window.sprintBacklogReloadMatrix(); }
+        if (window.sprintBacklogBoardReload) { window.sprintBacklogBoardReload(); }
+    }
     window.sprintBacklogRefreshRow = refreshRow;
+    window.sprintBacklogRefreshAround = refreshAround;
 
     function savedMessage(resp) {
         var sid = selectedSprint();
@@ -2501,6 +2602,7 @@ HTML;
                     });
                 };
                 notify('success', "{$msgLeft}".replace('%1\$s', escH(name)).replace('%2\$s', escH(sprintName)));
+                if (window.sprintBacklogBoardReload) { window.sprintBacklogBoardReload(); }
                 if (!row) { return; }
                 // Unmistakable outcome on the row itself, then it leaves the list.
                 row.classList.add('sprint-row-assigned');
@@ -2605,7 +2707,7 @@ HTML;
         var \$chips = jQuery('.sprint-backlog-chips').first();
         if (!\$bar.length || !\$chips.length) { return; }
         var \$list = \$chips.find('.sprint-backlog-chip-list').empty();
-        \$bar.find('.sf-text, .sf-type, .sf-owner, .sf-sprint, .sf-tag').each(function() {
+        \$bar.find('.sf-text, .sf-type, .sf-owner, .sf-sprint, .sf-tag, .sf-plan').each(function() {
             var el = this;
             var val = jQuery(el).val();
             if (!val) { return; }
@@ -2637,11 +2739,11 @@ HTML;
             jQuery('.sprint-backlog-blocked, .sprint-backlog-parked').each(function() {
                 var \$wrap = jQuery(this);
                 var hits = \$wrap.find('tr.sprint-backlog-row').not('.sprint-row-hidden').length;
-                \$wrap.toggle(hits > 0);
-                if (hits > 0) { \$wrap.find('.sprint-backlog-blocked-body, .sprint-backlog-parked-body').show(); }
+                \$wrap.css('display', hits > 0 ? '' : 'none');
+                if (hits > 0) { \$wrap.find('.sprint-backlog-blocked-body, .sprint-backlog-parked-body').css('display', ''); }
             });
         } else {
-            jQuery('.sprint-backlog-blocked, .sprint-backlog-parked').show();
+            jQuery('.sprint-backlog-blocked, .sprint-backlog-parked').css('display', '');
         }
     }
     jQuery(document).on('click', '.sprint-backlog-filter-reset', function() {
@@ -2653,7 +2755,7 @@ HTML;
     // Counts follow the visible rows; ranks stay tied to the full list.
     function backlogFilterActive() {
         var active = false;
-        jQuery('.sprint-backlog-filter').find('.sf-text, .sf-type, .sf-owner, .sf-tag, .sf-sprint').each(function() {
+        jQuery('.sprint-backlog-filter').find('.sf-text, .sf-type, .sf-owner, .sf-tag, .sf-sprint, .sf-plan').each(function() {
             if (jQuery(this).val()) { active = true; }
         });
         return active;
@@ -2672,12 +2774,14 @@ HTML;
     function backlogApplyCollapse(\$sec) {
         var collapsed = false;
         try { collapsed = localStorage.getItem(backlogCollapseKey(\$sec)) === '1'; } catch (e) {}
-        \$sec.find('.sprint-backlog-cat-body').toggle(!collapsed);
+        // Not .toggle(): it reads the computed style, which makes the browser
+        // restyle the whole backlog once per section while the page loads.
+        \$sec.find('.sprint-backlog-cat-body').css('display', collapsed ? 'none' : '');
         \$sec.find('.sprint-backlog-cat-header').first().attr('aria-expanded', collapsed ? 'false' : 'true');
         \$sec.find('.sprint-backlog-cat-chevron').css('transform', collapsed ? 'rotate(-90deg)' : 'rotate(0deg)');
         backlogSubSections(\$sec).each(function() {
             var \$sub = jQuery(this);
-            \$sub.toggle(!collapsed);
+            \$sub.css('display', collapsed ? 'none' : '');
             if (!collapsed) { backlogApplyCollapse(\$sub); }
         });
     }
@@ -2687,7 +2791,7 @@ HTML;
             var \$sec  = jQuery(this);
             var \$rows = \$sec.find('tr.sprint-backlog-row');
             var \$vis  = \$rows.not('.sprint-row-hidden');
-            \$sec.find('.sprint-backlog-empty-row').toggle(\$vis.length === 0);
+            \$sec.find('.sprint-backlog-empty-row').css('display', \$vis.length === 0 ? '' : 'none');
             \$sec.find('.sprint-backlog-cat-count').text(\$vis.length);
             // "Everything is planned" only holds while the section stays empty.
             if (\$rows.length > 0) { \$sec.removeClass('is-all-planned'); }
@@ -2705,13 +2809,13 @@ HTML;
             });
             // While filtering, matches are always in view and empty buckets step aside.
             if (filtering) {
-                \$sec.toggle(\$vis.length > 0);
-                \$sec.find('.sprint-backlog-cat-body').show();
+                \$sec.css('display', \$vis.length > 0 ? '' : 'none');
+                \$sec.find('.sprint-backlog-cat-body').css('display', '');
                 \$sec.find('.sprint-backlog-cat-header').first().attr('aria-expanded', 'true');
                 \$sec.find('.sprint-backlog-cat-chevron').css('transform', 'rotate(0deg)');
             } else if ((\$sec.attr('data-parent-category-id') || '0') === '0') {
                 // Subsections follow their parent's cascade, not their own turn.
-                \$sec.show();
+                \$sec.css('display', '');
                 backlogApplyCollapse(\$sec);
             }
         });
@@ -2721,7 +2825,7 @@ HTML;
             backlogSubSections(\$sec).each(function() {
                 subs += jQuery(this).find('tr.sprint-backlog-row').not('.sprint-row-hidden').length;
             });
-            \$sec.find('.sprint-backlog-cat-subcount').text('+' + subs).toggle(subs > 0);
+            \$sec.find('.sprint-backlog-cat-subcount').text('+' + subs).css('display', subs > 0 ? '' : 'none');
         });
         jQuery('.sprint-backlog-count').text(
             jQuery('.sprint-backlog-cat-section tr.sprint-backlog-row').not('.sprint-row-hidden').length
@@ -2980,7 +3084,6 @@ HTML;
     {
         $statsUrl = Plugin::getWebDir('sprint') . '/ajax/backlogcategorystats.php';
         $capUrl    = Plugin::getWebDir('sprint') . '/ajax/categorycap.php';
-        $creditUrl = Plugin::getWebDir('sprint') . '/ajax/customercredits.php';
 
         // Two views over the same window: category × sprint (the mix against
         // the limits) and member × sprint (each person's share of that mix).
@@ -2988,10 +3091,8 @@ HTML;
         // cookie so the server can render that view straight away instead of
         // the categories first and a second request right after.
         $view = (string)($_COOKIE['sprint_backlog_matrix_view'] ?? 'categories');
-        if (
-            !in_array($view, ['categories', 'members', 'credits'], true)
-            || ($view === 'credits' && !SprintCustomer::canViewCredits())
-        ) {
+        // (The credits per customer moved to the Credits page: SprintCreditPlan.)
+        if (!in_array($view, ['categories', 'members'], true)) {
             $view = 'categories';
         }
         $checked = static fn(string $v) => $v === $view ? ' checked' : '';
@@ -3001,11 +3102,6 @@ HTML;
             . "<label class='btn btn-outline-secondary' for='sprint-view-categories'><i class='fas fa-layer-group me-1' aria-hidden='true'></i>" . __('Categories', 'sprint') . "</label>";
         $actions .= "<input type='radio' class='btn-check' name='sprint-backlog-view' id='sprint-view-members' value='members'" . $checked('members') . ">"
             . "<label class='btn btn-outline-secondary' for='sprint-view-members'><i class='fas fa-users me-1' aria-hidden='true'></i>" . __('Members', 'sprint') . "</label>";
-        // Reserved credits per customer per sprint, credits right only.
-        if (SprintCustomer::canViewCredits()) {
-            $actions .= "<input type='radio' class='btn-check' name='sprint-backlog-view' id='sprint-view-credits' value='credits'" . $checked('credits') . ">"
-                . "<label class='btn btn-outline-secondary' for='sprint-view-credits'><i class='fas fa-coins me-1' aria-hidden='true'></i>" . __('Credits', 'sprint') . "</label>";
-        }
         $actions .= "</div>";
         $actions .= "<label class='text-muted sprint-small mb-0' for='sprint-backlog-horizon'>" . __('Horizon', 'sprint') . "</label>";
         $actions .= "<select id='sprint-backlog-horizon' class='form-select form-select-sm sprint-backlog-horizon sprint-mw-140'>";
@@ -3024,9 +3120,7 @@ HTML;
         $fragment = $lazy
             ? "<div class='center text-muted sprint-small sprint-backlog-pad'><i class='fas fa-spinner fa-spin me-1' aria-hidden='true'></i>"
                 . __s('Loading…', 'sprint') . "</div>"
-            : ($view === 'credits'
-                ? self::renderCreditMatrixFragment()
-                : ($view === 'members' ? self::renderMemberMatrixFragment() : self::renderCategoryMatrixFragment()));
+            : ($view === 'members' ? self::renderMemberMatrixFragment() : self::renderCategoryMatrixFragment());
         echo "<div class='sprint-backlog-dash-body' data-view='" . htmlescape($view) . "'"
             . ($lazy ? " data-stale='1'" : '') . ">" . $fragment . "</div>";
         echo "</div></div>";
@@ -3056,30 +3150,6 @@ HTML;
         echo "</div>";
         echo "</div></div></div>";
 
-        // Like the category limits, but per customer: what they get this sprint.
-        if (SprintCustomer::canEditCredits()) {
-            $lblCredTitle = __s('Credit agreement', 'sprint');
-            $lblCredHint  = __s('What each customer is granted for this sprint. Leave a field empty to follow their standing agreement.', 'sprint');
-            echo "<div class='modal fade' id='sprint-credits-modal' tabindex='-1' aria-hidden='true' aria-labelledby='sprint-credits-title'>";
-            echo "<div class='modal-dialog modal-dialog-centered modal-dialog-scrollable'><div class='modal-content'>";
-            echo "<div class='modal-header'>";
-            echo "<h5 class='modal-title' id='sprint-credits-title'><i class='fas fa-coins me-1' aria-hidden='true'></i> {$lblCredTitle}: <span class='sprint-credits-sprintname'></span></h5>";
-            echo "<button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='" . __s('Close') . "'></button>";
-            echo "</div>";
-            echo "<div class='modal-body'>";
-            echo "<div class='text-muted sprint-small mb-3'>{$lblCredHint}</div>";
-            echo "<div class='sprint-credits-rows'></div>";
-            echo "</div>";
-            echo "<div class='modal-footer'>";
-            echo "<button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>{$lblCancel}</button>";
-            echo "<button type='button' class='btn btn-primary sprint-credits-save'><i class='fas fa-save me-1' aria-hidden='true'></i> {$lblSave}</button>";
-            echo "</div>";
-            echo "</div></div></div>";
-        }
-
-        $lblCredits    = __s('Credits', 'sprint');
-        $lblCreditsMax = __s('Max', 'sprint');
-        $lblAgreedFmt  = addslashes(__('standing agreement: %s', 'sprint'));
         $msgDashFailed = addslashes(__('Save failed', 'sprint'));
         $msgDashNet    = addslashes(__('Network error — nothing was changed, try again.', 'sprint'));
         $msgDashSaved  = addslashes(__('Limits saved', 'sprint'));
@@ -3096,9 +3166,9 @@ HTML;
     }
     function currentView() {
         var v = jQuery('input[name="sprint-backlog-view"]:checked').val();
-        return (v === 'members' || v === 'credits') ? v : 'categories';
+        return v === 'members' ? v : 'categories';
     }
-    // Remember the categories/members/credits view per user.
+    // Remember the categories/members view per user.
     (function(){
         var \$view = jQuery('input[name="sprint-backlog-view"]');
         if (!\$view.length) { return; }
@@ -3282,69 +3352,6 @@ HTML;
         updateFill(\$row);
     });
 
-    // One row per customer; empty = follow their standing retainer.
-    function buildCreditRow(row) {
-        var \$row = jQuery(
-            "<div class='sprint-credits-row' data-customer-id='" + (parseInt(row.id, 10) || 0) + "'>" +
-            "<div class='sprint-credits-row-head'>" +
-            "<span class='sprint-limits-dot'></span><strong class='sprint-credits-name'></strong>" +
-            "<span class='sprint-credits-default text-muted sprint-small'></span>" +
-            "</div>" +
-            "<div class='sprint-credits-inputs'>" +
-            "<label>{$lblCredits}<input type='number' min='0' step='0.25' class='form-control form-control-sm sprint-credit-value'></label>" +
-            "<label>{$lblCreditsMax}<input type='number' min='0' step='0.25' class='form-control form-control-sm sprint-credit-max'></label>" +
-            "</div></div>"
-        );
-        \$row.find('.sprint-limits-dot').css('background', String(row.color || '#6c757d'));
-        \$row.find('.sprint-credits-name').text(String(row.name || ''));
-        \$row.find('.sprint-credits-default').text('{$lblAgreedFmt}'.replace('%s', String(row.default || '0')));
-        \$row.find('.sprint-credit-value').val(row.credits === '' ? '' : row.credits).attr('placeholder', String(row.default || '0'));
-        \$row.find('.sprint-credit-max').val(row.max === '' ? '' : row.max).attr('placeholder', String(row.defaultMax || '0'));
-        return \$row;
-    }
-
-    jQuery(document).on('click', '.sprint-credits-open', function(){
-        var \$btn = jQuery(this);
-        var rows = [];
-        try { rows = JSON.parse(\$btn.attr('data-rows') || '[]'); } catch (e) { rows = []; }
-        var \$modal = jQuery('#sprint-credits-modal');
-        if (!\$modal.length) { return; }
-        \$modal.attr('data-sprint-id', \$btn.attr('data-sprint-id') || '0');
-        \$modal.find('.sprint-credits-sprintname').text(\$btn.attr('data-sprint-name') || '');
-        var \$rows = \$modal.find('.sprint-credits-rows').empty();
-        rows.forEach(function(row){ \$rows.append(buildCreditRow(row)); });
-        bootstrap.Modal.getOrCreateInstance(\$modal[0]).show();
-    });
-
-    jQuery(document).on('click', '.sprint-credits-save', function(){
-        var \$modal   = jQuery('#sprint-credits-modal');
-        var sprintId = parseInt(\$modal.attr('data-sprint-id'), 10) || 0;
-        if (sprintId <= 0) { return; }
-        var limits = {};
-        \$modal.find('.sprint-credits-row').each(function(){
-            var \$row = jQuery(this);
-            var id   = parseInt(\$row.attr('data-customer-id'), 10) || 0;
-            if (id <= 0) { return; }
-            limits[id] = {
-                credits: jQuery.trim(String(\$row.find('.sprint-credit-value').val() || '')),
-                max: jQuery.trim(String(\$row.find('.sprint-credit-max').val() || ''))
-            };
-        });
-        window.sprintUi.post("{$creditUrl}", {
-                    sprint_id: sprintId, limits: JSON.stringify(limits)
-                }, { silent: true }).done(function(resp){
-            if (resp && resp.success) {
-                bootstrap.Modal.getOrCreateInstance(\$modal[0]).hide();
-                if (window.sprintBacklogNotify) { window.sprintBacklogNotify('success', "{$msgDashSaved}"); }
-                reloadMatrix();
-            } else if (window.sprintBacklogNotify) {
-                window.sprintBacklogNotify('error', (resp && resp.message) || "{$msgDashFailed}");
-            }
-        }).fail(function(){
-            if (window.sprintBacklogNotify) { window.sprintBacklogNotify('error', "{$msgDashNet}"); }
-        });
-    });
-
     jQuery(document).on('click', '.sprint-limits-save', function(){
         var \$modal   = jQuery('#sprint-limits-modal');
         var sprintId = parseInt(\$modal.attr('data-sprint-id'), 10) || 0;
@@ -3376,238 +3383,6 @@ HTML;
 })();
 </script>
 HTML;
-    }
-
-    /**
-     * Matrix fragment: credits per customer × upcoming sprints. A cell is the
-     * credits on items assigned to that sprint plus the backlog items proposed
-     * for it, held against the agreement in force for that sprint — the
-     * recorded override, else the retainer inside its window. The trailing
-     * columns hold the pipeline and the wallet.
-     */
-    public static function renderCreditMatrixFragment(int $horizon = 4): string
-    {
-        $horizon = max(1, min(26, $horizon));
-
-        $sprints = (new Sprint())->find(
-            ['status' => Sprint::STATUS_PLANNED]
-                + getEntitiesRestrictCriteria(Sprint::getTable(), '', '', true),
-            ['date_start ASC'],
-            $horizon
-        );
-        $sprintIds = array_map(fn($s) => (int)$s['id'], $sprints);
-
-        // Assigned work and proposed backlog work are kept apart: the cell
-        // shows their sum, its title says how much is only a proposal.
-        // sid > 0 = that sprint, 0 = backlog with no target, -1 = proposed for
-        // a sprint beyond the horizon.
-        $assigned = [];
-        $proposed = [];
-        $add      = static function (array &$cells, int $customerId, int $sid, float $credits): void {
-            if ($credits == 0.0) {
-                return;
-            }
-            $cells[$customerId][$sid] = ($cells[$customerId][$sid] ?? 0) + $credits;
-        };
-
-        foreach ((new SprintItem())->find(['plugin_sprint_sprints_id' => 0, 'is_parked' => 0]) as $row) {
-            $sid = (int)($row['proposed_sprints_id'] ?? 0);
-            if ($sid > 0 && !in_array($sid, $sprintIds, true)) {
-                $sid = -1;
-            }
-            $add($proposed, (int)($row['plugin_sprint_sprintcustomers_id'] ?? 0), $sid, (float)($row['credits'] ?? 0));
-        }
-        if ($sprintIds) {
-            foreach ((new SprintItem())->find(['plugin_sprint_sprints_id' => $sprintIds]) as $row) {
-                // Same rule as the balances: parked open work claims nothing.
-                if (SprintCustomer::bucketFor($row) === null) {
-                    continue;
-                }
-                $add(
-                    $assigned,
-                    (int)($row['plugin_sprint_sprintcustomers_id'] ?? 0),
-                    (int)$row['plugin_sprint_sprints_id'],
-                    (float)($row['credits'] ?? 0)
-                );
-            }
-        }
-
-        $balances = SprintCustomer::balances(false);
-        // Every customer with a balance or a claim, plus the unattributed row.
-        // A claim on a customer outside this session's entities is dropped, so
-        // the matrix never hints at another entity's customers.
-        $rowIds = array_keys($balances);
-        foreach (array_unique(array_merge(array_keys($assigned), array_keys($proposed))) as $cid) {
-            $cid = (int)$cid;
-            if (!in_array($cid, $rowIds, true) && SprintCustomer::isVisible($cid)) {
-                $rowIds[] = $cid;
-            }
-        }
-        sort($rowIds);
-
-        ob_start();
-        echo "<div class='table-responsive sprint-matrix-wrap'>";
-        if (!$sprintIds) {
-            echo "<div class='text-muted'>" . __('No sprints to show yet.', 'sprint') . "</div></div>";
-            return (string)ob_get_clean();
-        }
-
-        echo "<table class='table table-sm mb-1 sprint-backlog-matrix sprint-credit-matrix'>";
-        echo "<thead><tr><th class='sprint-matrix-rowhead'>" . SprintCustomer::getTypeName(1) . "</th>";
-        $canSetLimits  = SprintCustomer::canEditCredits();
-        $creditsTitle  = __s('Set the credits agreed with each customer for this sprint', 'sprint');
-        $overrides     = SprintCustomer::getSprintOverrides();
-        foreach ($sprints as $sp) {
-            $sid = (int)$sp['id'];
-            $sub = !empty($sp['date_start']) ? substr((string)$sp['date_start'], 0, 10) : '';
-            echo "<th class='text-center'>" . htmlescape((string)$sp['name'])
-                . ($sub !== '' ? "<div class='text-muted sprint-small fw-normal'>" . htmlescape($sub) . "</div>" : '');
-            if ($canSetLimits) {
-                $data = [];
-                foreach ($rowIds as $cid) {
-                    $cid = (int)$cid;
-                    if ($cid <= 0 || !isset($balances[$cid])) {
-                        continue;
-                    }
-                    // Only customers valid for this sprint's entity can have an
-                    // agreement on it; the rest are not offered.
-                    if (!SprintCustomer::isAvailableInEntity($cid, (int)($sp['entities_id'] ?? 0))) {
-                        continue;
-                    }
-                    $over     = $overrides[$sid][$cid] ?? [];
-                    // What an empty field falls back to: the retainer for
-                    // *this* sprint, 0 outside its window.
-                    $standing = SprintCustomer::standingAgreementFor($cid, $sid);
-                    $data[]   = [
-                        'id'         => $cid,
-                        'name'       => (string)$balances[$cid]['name'],
-                        'color'      => (string)$balances[$cid]['color'],
-                        'credits'    => $over['credits'] ?? '',
-                        'max'        => $over['max'] ?? '',
-                        'default'    => SprintCustomer::formatCredits($standing['grant']),
-                        'defaultMax' => SprintCustomer::formatCredits($standing['cap']),
-                    ];
-                }
-                echo "<div class='sprint-matrix-headaction'><button type='button' class='sprint-cap-edit sprint-credits-open' "
-                    . "title='{$creditsTitle}' data-sprint-id='{$sid}' "
-                    . "data-sprint-name='" . htmlescape((string)$sp['name']) . "' "
-                    . "data-rows='" . htmlescape((string)json_encode($data)) . "'>"
-                    . "<i class='fas fa-sliders' aria-hidden='true'></i> " . __('Agreement', 'sprint') . "</button></div>";
-            }
-            echo "</th>";
-        }
-        echo "<th class='text-center' title='" . __s('Credits on backlog items that have no sprint yet', 'sprint') . "'>"
-            . __('Unplanned', 'sprint') . "</th>";
-        echo "<th class='text-center' title='" . __s('The wallet today: bought credits after what completed and running sprints drew past their agreement, corrections and lapsed lots. Below it, what open work still needs beyond the agreements.', 'sprint') . "'>"
-            . __('Left', 'sprint') . "</th>";
-        echo "</tr></thead><tbody>";
-
-        $noCustomer  = __('No customer', 'sprint');
-        $lblReserved = __('reserved', 'sprint');
-        foreach ($rowIds as $cid) {
-            $cid  = (int)$cid;
-            $bal  = $balances[$cid] ?? null;
-            $rowAssigned = $assigned[$cid] ?? [];
-            $rowProposed = $proposed[$cid] ?? [];
-            // A deactivated customer with nothing outstanding is noise.
-            if (
-                $bal !== null && (int)$bal['is_active'] === 0
-                && !$rowAssigned && !$rowProposed && (float)$bal['purchased'] == 0.0
-            ) {
-                continue;
-            }
-            $name  = $cid > 0 ? SprintCustomer::getNameFor($cid) : $noCustomer;
-            $color = $cid > 0 ? SprintCustomer::getColorFor($cid) : SprintChart::NEUTRAL;
-            echo "<tr>";
-            echo "<td><span class='sprint-matrix-dot' style='background:" . htmlescape($color) . ";'></span>"
-                . ($name !== '' ? htmlescape($name) : '#' . $cid) . "</td>";
-            foreach ($sprintIds as $sid) {
-                $agreement = $cid > 0 ? SprintCustomer::agreementFor($cid, $sid) : null;
-                echo "<td class='text-center'>" . self::creditCell(
-                    (float)($rowAssigned[$sid] ?? 0),
-                    (float)($rowProposed[$sid] ?? 0),
-                    (float)($agreement['grant'] ?? 0),
-                    (float)($agreement['cap'] ?? 0)
-                ) . "</td>";
-            }
-            $unplanned = (float)($rowProposed[0] ?? 0) + (float)($rowProposed[-1] ?? 0);
-            echo "<td class='text-center'>"
-                . ($unplanned > 0 ? htmlescape(SprintCustomer::formatCredits($unplanned)) : "<span class='text-muted'>—</span>")
-                . "</td>";
-            if ($bal === null) {
-                echo "<td class='text-center text-muted'>—</td>";
-            } else {
-                $left     = (float)$bal['wallet_balance'];
-                $free     = (float)$bal['available'];
-                $alert    = (float)$bal['alert'];
-                $reserved = (float)$bal['wallet_reserved'];
-                $tone     = $left < 0 ? 'danger' : (($free < 0 || ($alert > 0 && $free < $alert)) ? 'orange' : 'success');
-                echo "<td class='text-center fw-bold sprint-tone-{$tone}'>"
-                    . htmlescape(SprintCustomer::formatCredits($left));
-                if ($reserved > 0) {
-                    echo "<div class='sprint-small fw-normal text-muted'>" . htmlescape(SprintCustomer::formatCredits($reserved))
-                        . ' ' . htmlescape($lblReserved) . "</div>";
-                }
-                echo "</td>";
-            }
-            echo "</tr>";
-        }
-        echo "</tbody></table>";
-        echo "<div class='text-muted sprint-small'>"
-            . __('A cell is the credits claimed for that sprint: work already assigned to it plus the backlog items proposed for it. The bar holds that against the credits agreed for that sprint — the recorded agreement, else the retainer inside its window.', 'sprint')
-            . "</div>";
-        echo "</div>";
-        return (string)ob_get_clean();
-    }
-
-    /**
-     * Claimed against the agreement: green inside, amber past it, red past the
-     * cap. A cap without a grant still flags; a proposal is named in the title.
-     */
-    private static function creditCell(float $assigned, float $proposed, float $grant, float $cap): string
-    {
-        $claimed = $assigned + $proposed;
-        if ($claimed <= 0 && $grant <= 0) {
-            return "<span class='text-muted'>—</span>";
-        }
-        $overCap = $cap > 0 && $claimed > $cap;
-        $parts   = [];
-        if ($proposed > 0) {
-            $parts[] = sprintf(
-                __('%1$s assigned, %2$s proposed from the backlog', 'sprint'),
-                SprintCustomer::formatCredits($assigned),
-                SprintCustomer::formatCredits($proposed)
-            );
-        }
-        if ($cap > 0) {
-            $parts[] = sprintf(__('flagged above %s', 'sprint'), SprintCustomer::formatCredits($cap));
-        }
-
-        if ($grant <= 0) {
-            $out   = "<span class='fw-bold" . ($overCap ? ' sprint-tone-danger' : '') . "' title='" . htmlescape(implode(' — ', $parts)) . "'>"
-                . htmlescape(SprintCustomer::formatCredits($claimed)) . "</span>";
-            if ($overCap) {
-                $out .= "<div class='sprint-small sprint-tone-danger'>" . htmlescape(__('over agreed cap', 'sprint')) . "</div>";
-            }
-            return $out;
-        }
-
-        $tone  = $overCap ? 'danger' : ($claimed > $grant ? 'orange' : 'success');
-        $pct   = min(100, round(100 * $claimed / $grant, 2));
-        array_unshift($parts, sprintf(
-            __('%1$s of the %2$s agreed for this sprint', 'sprint'),
-            SprintCustomer::formatCredits($claimed),
-            SprintCustomer::formatCredits($grant)
-        ));
-
-        $out = "<span class='fw-bold sprint-tone-{$tone}' title='" . htmlescape(implode(' — ', $parts)) . "'>"
-            . htmlescape(SprintCustomer::formatCredits($claimed)) . "</span>"
-            . "<span class='text-muted sprint-small'> / " . htmlescape(SprintCustomer::formatCredits($grant)) . "</span>";
-        $out .= "<div class='sprint-wallet-bar mt-1'><span class='sprint-fill-{$tone}' style='width:{$pct}%;'></span></div>";
-        if ($overCap) {
-            $out .= "<div class='sprint-small sprint-tone-danger'>" . htmlescape(__('over agreed cap', 'sprint')) . "</div>";
-        }
-        return $out;
     }
 
     /** Matrix fragment: categories × upcoming sprints (+ unplanned + work-supply). */
@@ -3722,6 +3497,7 @@ HTML;
 
         // Team capacity with availability exceptions applied, as everywhere else.
         $limits = $team = $teamRaw = $canCap = [];
+        SprintAgility::primeCapacity($sprintIds);
         foreach ($sprintIds as $sid) {
             $limits[$sid]  = SprintCategory::getEffectiveLimitsForSprint($sid);
             $canCap[$sid]  = Sprint::canUpdate();
@@ -4153,6 +3929,7 @@ HTML;
         // Member capacity per sprint, availability exceptions applied.
         $avail = $team = [];
         if ($sprintIds) {
+            SprintAgility::primeCapacity($sprintIds);
             foreach ($DB->request([
                 'FROM'  => SprintMember::getTable(),
                 'WHERE' => ['plugin_sprint_sprints_id' => $sprintIds],
@@ -4881,16 +4658,75 @@ HTML;
         ];
     }
 
-    private static function renderItemRow(array $row, bool $canedit, array $typeLabels, array $tagsById = [], bool $reorderable = false, array $sprintNames = [], int $rank = 0, bool $showCategoryPill = true): void
+    /** Icon class and colour class per linked-item type, for rows and cards. */
+    public static function typeIcon(string $itemtype): array
     {
-        $typeIcons = [
+        return [
             ''            => ['fas fa-clipboard-list', 'sprint-type-manual'],
             'Ticket'      => ['fas fa-ticket-alt', 'sprint-type-ticket'],
             'Change'      => ['fas fa-exchange-alt', 'sprint-type-change'],
             'Problem'     => ['fas fa-exclamation-circle', 'sprint-type-problem'],
             'ProjectTask' => ['fas fa-tasks', 'sprint-type-task'],
-        ];
+        ][$itemtype] ?? ['fas fa-clipboard-list', 'sprint-type-manual'];
+    }
 
+    /**
+     * The data-* set of a backlog item, shared by the list row and the board
+     * card: the edit dialog and the filter bar read these, whatever element
+     * carries them.
+     */
+    public static function itemDataAttrs(array $row, array $rowTags, array $sprintNames, int $rank = 0): string
+    {
+        $itemtype    = (string)($row['itemtype'] ?? '');
+        $flags       = self::computeRowFlags($row);
+        $ownerId     = (int)($row['users_id'] ?? 0);
+        $customerId  = (int)($row['plugin_sprint_sprintcustomers_id'] ?? 0);
+        $proposedId  = (int)($row['proposed_sprints_id'] ?? 0);
+        $proposedName = $proposedId > 0 ? (string)($sprintNames[$proposedId] ?? ('#' . $proposedId)) : '';
+        // An open assignment request may target another sprint than the proposal.
+        $pendingSid  = $flags['pending_assign'] ? ($flags['pending_sprint_id'] ?: $proposedId) : 0;
+        $pendingName = '';
+        if ($pendingSid > 0) {
+            if (isset($sprintNames[$pendingSid])) {
+                $pendingName = (string)$sprintNames[$pendingSid];
+            } else {
+                $ps = new Sprint();
+                $pendingName = $ps->getFromDB($pendingSid) ? (string)$ps->fields['name'] : ('#' . $pendingSid);
+            }
+        }
+
+        return "data-item-id='" . (int)$row['id'] . "' "
+            . "data-item-name='" . htmlescape($row['name']) . "' "
+            . "data-item-type='" . htmlescape($itemtype === '' ? 'manual' : $itemtype) . "' "
+            . "data-users-id='" . $ownerId . "' "
+            . "data-owner-name='" . htmlescape($ownerId > 0 ? SprintCache::userName($ownerId) : '') . "' "
+            . "data-capacity='" . SprintMember::formatCapacity((float)($row['capacity'] ?? 0)) . "' "
+            . (SprintCustomer::canUseCredits()
+                ? "data-customer-id='" . $customerId . "' "
+                    . "data-customer-name='" . htmlescape(SprintCustomer::getNameFor($customerId)) . "' "
+                    . "data-credits='" . SprintCustomer::formatCredits($row['credits'] ?? 0) . "' "
+                    . "data-credit-product-id='" . (int)($row['plugin_sprint_sprintcreditproducts_id'] ?? 0) . "' "
+                : '')
+            . "data-proposed-sprint-id='" . $proposedId . "' "
+            . "data-proposed-sprint-name='" . htmlescape($proposedName) . "' "
+            . "data-pending-assign='" . ($flags['pending_assign'] ? 1 : 0) . "' "
+            . "data-pending-sprint-name='" . htmlescape($pendingName) . "' "
+            . "data-can-assign='" . ($flags['can_assign'] ? 1 : 0) . "' "
+            . "data-is-fastlane='" . (int)($row['is_fastlane'] ?? 0) . "' "
+            . "data-is-blocked='" . (int)($row['is_blocked'] ?? 0) . "' "
+            . "data-is-adhoc='" . (int)($row['is_adhoc'] ?? 0) . "' "
+            . "data-is-parked='" . (int)($row['is_parked'] ?? 0) . "' "
+            . "data-category-id='" . (int)($row['plugin_sprint_sprintcategories_id'] ?? 0) . "' "
+            . "data-project-name='" . htmlescape(SprintItem::getParentProjectName($itemtype, (int)($row['items_id'] ?? 0))) . "' "
+            . "data-plan-ready='" . (self::planningGaps($row) ? 0 : 1) . "' "
+            . "data-is-aging='" . (self::isAging($row) ? 1 : 0) . "' "
+            . "data-is-stale='" . (self::isStaleProposal($row) ? 1 : 0) . "' "
+            . "data-team-rank='" . (int)$rank . "' "
+            . "data-item-tags='" . htmlescape(SprintItem::tagsToBlob($rowTags)) . "'";
+    }
+
+    private static function renderItemRow(array $row, bool $canedit, array $typeLabels, array $tagsById = [], bool $reorderable = false, array $sprintNames = [], int $rank = 0, bool $showCategoryPill = true): void
+    {
         $linkedDisplay = "<span class='text-muted'>-</span>";
         if (!empty($row['itemtype']) && (int)$row['items_id'] > 0) {
             $tmp = new SprintItem();
@@ -4901,7 +4737,7 @@ HTML;
         $itemtype   = (string)($row['itemtype'] ?? '');
         $typeKey    = $itemtype === '' ? 'manual' : $itemtype;
         $typeLabel  = $typeLabels[$itemtype] ?? __('Manual', 'sprint');
-        $typeIcon   = $typeIcons[$itemtype] ?? $typeIcons[''];
+        $typeIcon   = self::typeIcon($itemtype);
         $isFastlane = (int)($row['is_fastlane'] ?? 0) === 1;
         $isBlocked  = (int)($row['is_blocked'] ?? 0) === 1;
         $isAdhoc    = (int)($row['is_adhoc'] ?? 0) === 1;
@@ -4931,31 +4767,7 @@ HTML;
         $rowName = (string)$row['name'];
 
         echo "<tr class='tab_bg_1 sprint-filterable-row sprint-backlog-row' "
-            . "data-item-id='" . (int)$row['id'] . "' "
-            . "data-item-name='" . htmlescape($row['name']) . "' "
-            . "data-item-type='" . htmlescape($typeKey) . "' "
-            . "data-users-id='" . $ownerId . "' "
-            . "data-owner-name='" . htmlescape($ownerName) . "' "
-            . "data-capacity='" . SprintMember::formatCapacity($estCapacity) . "' "
-            . ($showCredits
-                ? "data-customer-id='" . $customerId . "' "
-                    . "data-customer-name='" . htmlescape(SprintCustomer::getNameFor($customerId)) . "' "
-                    . "data-credits='" . SprintCustomer::formatCredits($row['credits'] ?? 0) . "' "
-                    . "data-credit-product-id='" . (int)($row['plugin_sprint_sprintcreditproducts_id'] ?? 0) . "' "
-                : '')
-            . "data-proposed-sprint-id='" . $proposedId . "' "
-            . "data-proposed-sprint-name='" . htmlescape($proposedName) . "' "
-            . "data-pending-assign='" . ($flags['pending_assign'] ? 1 : 0) . "' "
-            . "data-pending-sprint-name='" . htmlescape($pendingName) . "' "
-            . "data-can-assign='" . ($flags['can_assign'] ? 1 : 0) . "' "
-            . "data-is-fastlane='" . ($isFastlane ? 1 : 0) . "' "
-            . "data-is-blocked='" . ($isBlocked ? 1 : 0) . "' "
-            . "data-is-adhoc='" . ($isAdhoc ? 1 : 0) . "' "
-            . "data-is-parked='" . ($isParked ? 1 : 0) . "' "
-            . "data-category-id='{$categoryId}' "
-            . "data-project-name='" . htmlescape(SprintItem::getParentProjectName($itemtype, (int)($row['items_id'] ?? 0))) . "' "
-            . "data-team-rank='" . (int)$rank . "' "
-            . "data-item-tags='" . htmlescape(SprintItem::tagsToBlob($rowTags)) . "'>";
+            . self::itemDataAttrs($row, $rowTags, $sprintNames, $rank) . ">";
         if ($reorderable && $canedit) {
             echo "<td class='sprint-backlog-grip' "
                 . "title='" . __s('Drag to reorder — Ctrl/Cmd-click rows to select more and drag them together', 'sprint') . "'><i class='fas fa-grip-vertical' aria-hidden='true'></i></td>";
@@ -5028,7 +4840,8 @@ HTML;
         } elseif ($proposedId > 0) {
             echo "<span class='sprint-state-badge sprint-state-proposed' title='"
                 . __s('Proposed sprint: the item stays on the backlog until it is assigned.', 'sprint') . "'>" . __s('Proposed', 'sprint') . "</span> "
-                . htmlescape($proposedName);
+                . htmlescape($proposedName)
+                . (self::isStaleProposal($row) ? ' ' . self::renderStaleBadge($proposedName) : '');
             // Capacity chip: what remains for this owner in that sprint once
             // everything pending (incl. this row) is assigned.
             $capInfo = SprintMember::backlogCapacityPreview($proposedId, $ownerId, (int)$row['id']);
@@ -5133,8 +4946,10 @@ HTML;
     {
         echo "<div class='sprint-filter-bar sprint-backlog-filter' role='search' aria-label='" . __s('Filter backlog items', 'sprint') . "'>";
 
-        echo "<div class='d-flex align-items-center gap-1 text-muted sprint-small'>"
-            . "<i class='fas fa-filter' aria-hidden='true'></i><span>" . __('Filter', 'sprint') . "</span></div>";
+        // One quiet row: an icon says what the row is, the fields speak for
+        // themselves through their first option.
+        echo "<span class='sprint-backlog-filter-icon' title='" . __s('Filter', 'sprint') . "'>"
+            . "<i class='fas fa-filter' aria-hidden='true'></i><span class='visually-hidden'>" . __('Filter', 'sprint') . "</span></span>";
 
         echo "<input type='search' class='form-control form-control-sm sf-text sprint-mw-240' "
             . " placeholder='" . __s('Search by name', 'sprint') . "' aria-label='" . __s('Search by name', 'sprint') . "'>";
@@ -5183,8 +4998,28 @@ HTML;
             echo "</select>";
         }
 
-        echo "<button type='button' class='btn btn-sm btn-outline-secondary sf-reset' data-sprint-action='filter-reset'>"
-            . SprintIcon::html(SprintIcon::REJECT, 'me-1') . "" . __('Reset filters', 'sprint') . "</button>";
+        // The to-do lists of planning: what still misses an owner or an
+        // estimate, what is blocked and what is ready to go into a sprint.
+        echo "<select class='form-select form-select-sm sf-plan sprint-mw-200' aria-label='" . __s('Planning', 'sprint') . "'>";
+        echo "<option value=''>" . __('All') . " — " . __('Planning', 'sprint') . "</option>";
+        foreach ([
+            'noowner'    => __('Without owner', 'sprint'),
+            'noestimate' => __('Without estimate', 'sprint'),
+            'blocked'    => __('Blocked', 'sprint'),
+            'ready'      => __('Ready to assign', 'sprint'),
+            'aging'      => __('Unplanned for too long', 'sprint'),
+            'stale'      => __('Proposed for a sprint that is over', 'sprint'),
+        ] as $planKey => $planLabel) {
+            if ($planKey === 'aging' && Config::getBacklogAgingDays() <= 0) {
+                continue;
+            }
+            echo "<option value='{$planKey}'>" . htmlescape($planLabel) . "</option>";
+        }
+        echo "</select>";
+
+        echo "<button type='button' class='btn btn-sm btn-link sf-reset' data-sprint-action='filter-reset' "
+            . "title='" . __s('Reset filters', 'sprint') . "' aria-label='" . __s('Reset filters', 'sprint') . "'>"
+            . SprintIcon::html(SprintIcon::REJECT) . "</button>";
 
         // Personal view: how THIS user sees the backlog. "Project, then name"
         // re-orders every category client-side (natural order, so "Task 2"
@@ -5192,10 +5027,10 @@ HTML;
         // saved per user (UserPref) and is that user's default everywhere;
         // the shared team ranking is never touched by it.
         $sortMode = UserPref::backlogSort();
-        echo "<span class='vr d-none d-md-inline-block sprint-backlog-filter-sep'></span>";
-        echo "<div class='d-flex align-items-center gap-1 text-muted sprint-small'>"
-            . "<i class='fas fa-eye' aria-hidden='true'></i><span>" . __('Order', 'sprint') . "</span></div>";
-        echo "<select class='form-select form-select-sm sprint-backlog-sort sprint-mw-200' aria-label='" . __s('Order', 'sprint') . "' title='"
+        // The order is about the ranked list, so it only shows there.
+        echo "<span class='sprint-backlog-filter-icon sprint-backlog-filter-order' title='" . __s('Order', 'sprint') . "'>"
+            . "<i class='fas fa-arrow-down-wide-short' aria-hidden='true'></i><span class='visually-hidden'>" . __('Order', 'sprint') . "</span></span>";
+        echo "<select class='form-select form-select-sm sprint-backlog-sort sprint-backlog-filter-order sprint-mw-200' aria-label='" . __s('Order', 'sprint') . "' title='"
             . __s('Personal view, saved as your default: the order only changes for you — the team ranking stays as it is', 'sprint') . "'>";
         echo "<option value='team'" . ($sortMode === 'team' ? ' selected' : '') . ">" . __('Team ranking', 'sprint') . "</option>";
         echo "<option value='project'" . ($sortMode === 'project' ? ' selected' : '') . ">" . __('Project, then name', 'sprint') . "</option>";
@@ -5207,6 +5042,56 @@ HTML;
         echo "<div class='sprint-backlog-chips' aria-live='polite'>"
             . "<span class='sprint-backlog-result text-muted sprint-small'></span>"
             . "<span class='sprint-backlog-chip-list'></span></div>";
+    }
+
+    /**
+     * Forecast card of the Planning view. Rendered right away when Planning
+     * is the opening view, otherwise fetched when it is opened (and again on
+     * every visit, so it follows what changed on the board).
+     */
+    private static function renderForecastCard(bool $now): void
+    {
+        $url = Plugin::getWebDir('sprint') . '/ajax/backlogforecast.php';
+        echo "<div class='card sprint-backlog-card sprint-backlog-forecast'><div class='card-body'>";
+        echo SprintUi::cardHeader(
+            'fas fa-chart-line',
+            __('Backlog forecast', 'sprint'),
+            __('Where the work is heading: what is open, how full the coming sprints are, which categories and items take the capacity, and how far each project is.', 'sprint'),
+            // The backlog of one category: every figure below follows.
+            "<select class='form-select form-select-sm sprint-backlog-forecast-cat sprint-mw-220' aria-label='" . __s('Category', 'sprint') . "'>"
+                . "<option value='0'>" . __('All categories', 'sprint') . "</option>"
+                . SprintCategory::dropdownOptions()
+                . "<option value='-1'>" . __('No category', 'sprint') . "</option>"
+                . "</select>"
+        );
+        echo "<div class='sprint-backlog-forecast-body' aria-live='polite'>"
+            . ($now ? BacklogForecast::render() : "<div class='text-muted sprint-small py-3'>" . __s('Loading…', 'sprint') . "</div>")
+            . "</div>";
+        echo "</div></div>";
+        $fresh = $now ? 'true' : 'false';
+        echo <<<HTML
+<script>
+(function(){
+    if (typeof jQuery === 'undefined' || window.sprintBacklogReloadForecast) { return; }
+    var fresh = {$fresh};
+    window.sprintBacklogReloadForecast = function(){
+        var \$body = jQuery('.sprint-backlog-forecast-body').last();
+        if (!\$body.length) { return; }
+        var cat = parseInt(jQuery('.sprint-backlog-forecast-cat').last().val(), 10) || 0;
+        // The first paint of a page that opens on Planning is already current.
+        if (fresh) { fresh = false; if (cat === 0) { return; } }
+        \$body.addClass('sprint-is-loading');
+        jQuery.ajax({ url: "{$url}", type: 'GET', dataType: 'json', cache: false, data: { category: cat } }).done(function(resp){
+            if (resp && resp.success) { \$body.html(resp.html); }
+        }).always(function(){ \$body.removeClass('sprint-is-loading'); });
+    };
+    jQuery(document).on('change', '.sprint-backlog-forecast-cat', function(){
+        fresh = false;
+        window.sprintBacklogReloadForecast();
+    });
+})();
+</script>
+HTML;
     }
 
     /** item_update hook tail: purge backlog rows whose linked item just got solved. */

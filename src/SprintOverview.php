@@ -1041,11 +1041,11 @@ class SprintOverview extends CommonGLPI
             $uid = (int)$sprint['users_id'];
             if ($uid > 0) $masters[$uid] = SprintCache::userName($uid);
             $pid = (int)$sprint['projects_id'];
-            if ($pid > 0) $projects[$pid] = Dropdown::getDropdownName('glpi_projects', $pid);
+            if ($pid > 0) $projects[$pid] ??= Dropdown::getDropdownName('glpi_projects', $pid);
             $tid = (int)($sprint['plugin_sprint_sprinttemplates_id'] ?? 0);
-            if ($tid > 0) $templates[$tid] = Dropdown::getDropdownName(SprintTemplate::getTable(), $tid);
+            if ($tid > 0) $templates[$tid] ??= Dropdown::getDropdownName(SprintTemplate::getTable(), $tid);
             $eid = (int)$sprint['entities_id'];
-            $entities[$eid] = Dropdown::getDropdownName('glpi_entities', $eid);
+            $entities[$eid] ??= Dropdown::getDropdownName('glpi_entities', $eid);
         }
         if ($sprintIds) {
             foreach ($DB->request(['SELECT' => ['users_id'], 'FROM' => SprintMember::getTable(), 'WHERE' => ['plugin_sprint_sprints_id' => $sprintIds]]) as $row) {
@@ -1190,6 +1190,7 @@ class SprintOverview extends CommonGLPI
         }
         // Items, members and the next meeting for every live sprint in one query each.
         $sprintIds     = array_map(static fn($s) => (int)$s['id'], $sprints);
+        SprintAgility::primeCapacity($sprintIds);
         $itemsBySprint = [];
         foreach (self::filterItems(self::fetchItems($sprintIds), $filters) as $item) $itemsBySprint[(int)$item['plugin_sprint_sprints_id']][] = $item;
         $membersBySprint = [];
@@ -1977,6 +1978,7 @@ class SprintOverview extends CommonGLPI
         if (!empty($filters['over_only'])) {
             $over = [];
             $sprintIds = array_values(array_unique(array_map(static fn($item) => (int)$item['plugin_sprint_sprints_id'], $items)));
+            SprintAgility::primeCapacity($sprintIds);
             foreach ((new SprintMember())->find(['plugin_sprint_sprints_id' => $sprintIds]) as $member) {
                 $sid = (int)$member['plugin_sprint_sprints_id'];
                 $uid = (int)$member['users_id'];
@@ -2448,6 +2450,7 @@ class SprintOverview extends CommonGLPI
         }
 
         $totals = [];
+        SprintAgility::primeCapacity($sprintIds);
         foreach ($DB->request([
             'SELECT' => ['plugin_sprint_sprints_id', 'users_id', 'capacity_percent'],
             'FROM'   => SprintMember::getTable(),

@@ -54,8 +54,7 @@ if (isset($_POST['add'])) {
 
 } elseif (isset($_POST['carry_over_item'])) {
     // Carry-over from the item itself (form card or the planning line on a
-    // linked GLPI item): direct for the target sprint's Scrum Master, an
-    // approval request for anyone else.
+    // linked GLPI item): a backlog proposal for the target sprint.
     $item->check($_POST['id'], UPDATE);
     $result = GlpiPlugin\Sprint\SprintItem::carryOverOrRequest(
         (int)$_POST['id'],

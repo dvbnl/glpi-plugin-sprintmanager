@@ -17,6 +17,10 @@ class UserPref
     /** Personal backlog order: 'team' (shared ranking) or 'project' (project, then name). */
     public const BACKLOG_SORT = 'backlog_sort';
 
+    /** How the backlog board groups its cards: 'project', 'owner' or 'category'. */
+    public const BACKLOG_GROUP = 'backlog_group';
+    public const BACKLOG_GROUPS = ['project', 'owner', 'category'];
+
     /** Collapsed sections on the sprint overview: comma-separated stable section ids. */
     public const OVERVIEW_COLLAPSED = 'overview_collapsed';
 
@@ -115,6 +119,13 @@ class UserPref
     public static function backlogSort(): string
     {
         return self::get(self::BACKLOG_SORT, 'team') === 'project' ? 'project' : 'team';
+    }
+
+    /** Grouping of the backlog board for the current user. */
+    public static function backlogGroup(): string
+    {
+        $group = self::get(self::BACKLOG_GROUP, 'project');
+        return in_array($group, self::BACKLOG_GROUPS, true) ? $group : 'project';
     }
 
     /**

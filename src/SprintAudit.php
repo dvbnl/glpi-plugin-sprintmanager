@@ -273,6 +273,10 @@ HTML;
 
         // Itemtypes we log for this sprint, with the ids under this sprint.
         $targets = self::resolveTargetIds($sprintId);
+        // One query per itemtype instead of one per log row in formatItem().
+        foreach ($targets as $t) {
+            SprintCache::preload((string)$t['itemtype'], (array)$t['ids']);
+        }
 
         // Build a criteria array — GLPI 11 forbids raw SQL strings in $DB->request().
         $orClauses = [];
@@ -510,8 +514,8 @@ HTML;
             return htmlescape($typeLabel) . " #{$itemsId}";
         }
 
-        $obj = new $itemtype();
-        if (!$obj->getFromDB($itemsId)) {
+        $obj = SprintCache::getObject($itemtype, $itemsId);
+        if ($obj === null) {
             return "<span class='text-muted'>" . htmlescape($typeLabel) . " #{$itemsId}</span>";
         }
 

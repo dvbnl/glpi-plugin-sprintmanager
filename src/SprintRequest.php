@@ -717,7 +717,9 @@ class SprintRequest extends CommonDBTM
             echo "<td>" . htmlescape(self::getTypeLabel($type))
                 . "<div>" . self::renderWaitingLabel() . "</div></td>";
             echo "<td><a href='" . SprintItem::getFormURLWithID((int)$row['plugin_sprint_sprintitems_id']) . "'>"
-                . htmlescape($itemName) . "</a></td>";
+                . htmlescape($itemName) . "</a>"
+                . SprintItem::renderParentProjectSuffix((string)($item->fields['itemtype'] ?? ''), (int)($item->fields['items_id'] ?? 0))
+                . "</td>";
             if ($showSprint) {
                 echo "<td>" . htmlescape($sprintNames[$sid]) . "</td>";
             }

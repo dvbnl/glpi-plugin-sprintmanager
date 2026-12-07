@@ -2440,6 +2440,41 @@ tr.sprint-credit-booking-target > td { background: color-mix(in srgb, var(--tblr
     list-style: none;
 }
 .sprint-next-steps-list a.sprint-chip { text-decoration: none; }
+/* One step is next: it is the only filled one. */
+.sprint-next-steps-list .sprint-step-next {
+    background: var(--tblr-primary, #0d6efd);
+    border-color: var(--tblr-primary, #0d6efd);
+    color: #fff;
+}
+.sprint-next-steps-list .sprint-step-state { margin-left: 6px; font-weight: 400; opacity: 0.85; }
+/* Today: what waits on the user, what is stuck, the stand-up and one action. */
+.sprint-today {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 10px 0;
+    padding: 10px 14px;
+    border: 1px solid var(--tblr-border-color, #dee2e6);
+    border-left: 3px solid var(--tblr-primary, #0d6efd);
+    border-radius: 6px;
+    background: var(--tblr-bg-surface, transparent);
+}
+.sprint-today-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sprint-today-facts button.sprint-chip,
+.sprint-today-facts a.sprint-chip { cursor: pointer; text-decoration: none; font: inherit; font-weight: 600; }
+.sprint-today-facts button.sprint-chip:hover,
+.sprint-today-facts a.sprint-chip:hover { filter: brightness(0.95); text-decoration: underline; }
+.sprint-today-action { margin-left: auto; }
+.sprint-today-target { animation: sprint-today-flash 2.4s ease-out both; }
+@keyframes sprint-today-flash {
+    0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tblr-primary, #0d6efd) 55%, transparent); }
+    100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .sprint-today-target { animation: none; } }
+/* Sprint tabs: the daily ones first, set-up and history quieter. */
+.sprint-tab-secondary { opacity: 0.8; font-size: 0.94em; }
+.sprint-tab-secondary:hover, .sprint-tab-secondary.active { opacity: 1; }
 .sprint-my-work-title { white-space: nowrap; }
 .sprint-my-work-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
@@ -3310,6 +3345,9 @@ tr:hover > td > .sprint-credit-rowfilter,
 /* Wash under a line (burndown) and the stronger band of the blocked share. */
 .sprint-chart-area { stroke: none; opacity: 0.12; pointer-events: none; }
 .sprint-chart-area.sprint-chart-area-strong { opacity: 0.3; }
+/* Usual range of earlier sprints (burndown): a quiet band and its average. */
+.sprint-chart-band { stroke: none; opacity: 0.18; pointer-events: none; }
+.sprint-chart-line.sprint-chart-line-avg { stroke-width: 1.25; stroke-dasharray: 2 4; opacity: 0.9; }
 .sprint-chart-line.sprint-chart-line-main { stroke-width: 2.5; }
 /* Saturday and Sunday on a day axis. */
 .sprint-chart-weekend {
@@ -3567,20 +3605,46 @@ td.sprint-backlog-all-planned { display: table-cell; }
 .sprint-backlog-grip { cursor: grab; text-align: center; color: var(--sprint-fg-muted); }
 .sprint-backlog-type-icon { margin-right: 6px; opacity: 0.85; }
 
-/* Filter bar */
+/* Filter bar: one quiet row above the work, no frame of its own. */
 .sprint-backlog-filter {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-bottom: 12px;
-    padding: 10px;
-    border: 1px solid var(--tblr-border-color, #e2e8f0);
-    border-radius: 8px;
-    background: var(--tblr-bg-surface-secondary, #f8fafc);
+    justify-content: flex-start;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
 }
-.sprint-backlog-filter-sep { height: 22px; opacity: 0.25; }
+.sprint-backlog-filter-icon { padding: 0 2px; font-size: 0.85em; color: var(--sprint-fg-muted); }
+.sprint-backlog-page .sprint-backlog-filter .form-control,
+.sprint-backlog-page .sprint-backlog-filter .form-select {
+    width: auto;
+    flex: 0 1 134px !important;
+    max-width: 134px !important;
+    min-height: 0;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    font-size: 0.85em;
+}
+.sprint-backlog-page .sprint-backlog-filter .sf-text { flex-basis: 170px !important; max-width: 170px !important; }
+.sprint-backlog-filter .sf-reset { padding: 2px 6px; color: var(--sprint-fg-muted); }
+.sprint-backlog-filter .sf-reset:hover { color: var(--tblr-body-color, #1e293b); }
+.sprint-backlog-filter-order.sprint-backlog-filter-icon { margin-left: auto; }
+.sprint-backlog-page[data-view="board"] .sprint-backlog-filter-order { display: none; }
+/* Narrow screens stack the fields: full width, their natural height. */
+@media (max-width: 767.98px) {
+    .sprint-backlog-page .sprint-backlog-filter .form-control,
+    .sprint-backlog-page .sprint-backlog-filter .form-select,
+    .sprint-backlog-page .sprint-backlog-filter .sf-text {
+        flex: 0 0 auto !important;
+        width: 100%;
+        max-width: none !important;
+    }
+    .sprint-backlog-filter-icon { display: none; }
+}
 
 /* Capacity dashboard matrices */
 .sprint-matrix-wrap { padding: 6px 0; }
@@ -3743,3 +3807,941 @@ td.sprint-backlog-all-planned { display: table-cell; }
 }
 .sprint-member-table .sprint-row-actions { white-space: nowrap; width: 1%; }
 /* === end overview === */
+
+/* === part: backlog board === */
+/* Backlog cockpit (src/BacklogBoard.php): "Unplanned" on the left, a column
+   per sprint, cards grouped per project. Colours come from the tokens at the
+   top of this file and from Tabler, so both themes follow. One colour per
+   meaning, everywhere: green = done, blue = in a sprint, hatched blue =
+   proposed, empty track = not planned yet. */
+.sprint-bb-root {
+    --bb-done: var(--sprint-done);
+    --bb-insprint: var(--tblr-primary, #0d6efd);
+    --bb-track: color-mix(in srgb, var(--tblr-body-color, #1e293b) 14%, transparent);
+    --bb-surface: var(--tblr-bg-surface, #fff);
+    --bb-well: var(--tblr-bg-surface-secondary, #f1f3f5);
+    --bb-line: var(--tblr-border-color, #dee2e6);
+    text-align: left;
+    min-width: 0;
+}
+.sprint-bb-root [hidden] { display: none !important; }
+.sprint-backlog-export { margin-left: 4px; }
+
+/* --- Board toolbar: legend and collapse-all --- */
+.sprint-bb-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    margin: 12px 0;
+}
+.sprint-bb-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    font-size: 0.8em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-legend > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.sprint-bb-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 8px;
+    border-radius: 2px;
+}
+.sprint-bb-toggle-all { align-self: center; }
+.sprint-bb-groupby {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.sprint-bb-groupby-label {
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--sprint-fg-muted);
+}
+/* Segmented switch: a soft track, the chosen option lifted out of it. */
+.sprint-bb-switch {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--sprint-radius-pill);
+    background: var(--bb-well);
+    box-shadow: inset 0 0 0 1px var(--bb-line);
+}
+.sprint-bb-groupby-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 13px;
+    border: 0;
+    border-radius: var(--sprint-radius-pill);
+    background: none;
+    color: var(--sprint-fg-muted);
+    font: inherit;
+    font-size: 0.85em;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--sprint-transition), color var(--sprint-transition), box-shadow var(--sprint-transition);
+}
+.sprint-bb-groupby-btn > i { font-size: 0.9em; opacity: 0.75; }
+.sprint-bb-groupby-btn:hover { color: var(--tblr-body-color, #1e293b); }
+.sprint-bb-groupby-btn:focus-visible { outline: 2px solid var(--sprint-focus); outline-offset: 1px; }
+.sprint-bb-groupby-btn.active {
+    background: var(--tblr-primary, #0d6efd);
+    color: var(--tblr-primary-fg, #fff);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    cursor: default;
+}
+.sprint-bb-groupby-btn.active > i { opacity: 1; }
+.sprint-bb-groupby-btn:disabled { opacity: 0.6; cursor: progress; }
+.sprint-bb-legend { margin-left: auto; }
+/* The board explains itself: the list's intro and result count make room. */
+.sprint-backlog-page[data-view="board"] .sprint-backlog-intro,
+.sprint-backlog-page[data-view="board"] .sprint-backlog-result { display: none; }
+
+/* --- Segments: shared by the legend swatches and the project bars --- */
+.sprint-bb-seg-done     { background: var(--bb-done); }
+.sprint-bb-seg-insprint { background: var(--bb-insprint); }
+.sprint-bb-seg-proposed {
+    background: repeating-linear-gradient(
+        135deg,
+        var(--bb-insprint) 0 3px,
+        color-mix(in srgb, var(--bb-insprint) 30%, var(--bb-surface)) 3px 6px
+    );
+}
+.sprint-bb-seg-unplanned { background: var(--bb-track); }
+
+/* --- Board and columns --- */
+.sprint-bb-board {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    overflow-x: auto;
+    padding: 2px 2px 12px;
+    scroll-snap-type: x proximity;
+}
+.sprint-bb-col {
+    --bb-accent: var(--sprint-chart-neutral);
+    flex: 0 0 312px;
+    max-width: 312px;
+    display: flex;
+    flex-direction: column;
+    /* The columns scroll on their own, so the heads stay in view. */
+    max-height: max(420px, calc(100vh - 230px));
+    border: 1px solid var(--bb-line);
+    border-top: 3px solid var(--bb-accent);
+    border-radius: var(--sprint-radius-lg);
+    background: var(--bb-well);
+    scroll-snap-align: start;
+    transition: box-shadow var(--sprint-transition), background-color var(--sprint-transition);
+}
+/* Unplanned is the source of everything else: wider, and it carries the
+   project progress. */
+.sprint-bb-col-unplanned { flex-basis: 348px; max-width: 348px; }
+.sprint-bb-col-active  { --bb-accent: var(--bb-done); }
+.sprint-bb-col-planned { --bb-accent: var(--bb-insprint); }
+.sprint-bb-col.is-drop {
+    background: color-mix(in srgb, var(--bb-accent) 12%, var(--bb-well));
+    box-shadow: inset 0 0 0 2px var(--bb-accent);
+}
+.sprint-bb-col-head {
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--bb-line);
+}
+.sprint-bb-col-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.02em;
+    font-weight: 700;
+    color: var(--tblr-body-color, #1e293b);
+}
+.sprint-bb-col-title > a {
+    color: inherit;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sprint-bb-col-title > span:first-of-type { flex: 0 1 auto; }
+.sprint-bb-col-count {
+    margin-left: auto;
+    min-width: 24px;
+    padding: 0 8px;
+    border-radius: var(--sprint-radius-pill);
+    background: color-mix(in srgb, var(--bb-accent) 18%, var(--bb-surface));
+    color: var(--tblr-body-color, #1e293b);
+    font-size: 0.8em;
+    line-height: 1.7;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.sprint-bb-col-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-top: 3px;
+    font-size: 0.8em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-col-status { font-weight: 700; color: color-mix(in srgb, var(--bb-accent) 60%, var(--tblr-body-color, #1e293b)); }
+.sprint-bb-col-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.sprint-bb-col-actions > .btn { flex: 1 1 auto; }
+
+/* The sprint in one bar: assigned, proposed (hatched) and what is left. */
+.sprint-bb-colcap { margin-top: 7px; }
+.sprint-bb-colcap-bar {
+    position: relative;
+    display: flex;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--bb-track, color-mix(in srgb, var(--tblr-body-color, #1e293b) 14%, transparent));
+}
+.sprint-bb-colcap { --fc-ink: var(--bb-insprint, var(--tblr-primary, #0d6efd)); }
+.sprint-bb-colcap-planned { background: var(--fc-ink); }
+.sprint-bb-colcap-proposed {
+    background: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--fc-ink) 70%, transparent) 0 3px,
+        color-mix(in srgb, var(--fc-ink) 25%, transparent) 3px 6px
+    );
+}
+.sprint-bb-colcap.is-over .sprint-bb-colcap-planned,
+.sprint-bb-colcap.is-over .sprint-bb-colcap-proposed { background-color: var(--sprint-blocked); }
+.sprint-bb-colcap.is-over .sprint-bb-colcap-planned { background: var(--sprint-blocked); }
+.sprint-bb-colcap-limit {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--tblr-body-color, #1e293b);
+}
+.sprint-bb-colcap-text {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.sprint-bb-colcap-text > span {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 8px;
+    border-radius: var(--sprint-radius-sm);
+    background: color-mix(in srgb, var(--tblr-body-color, #1e293b) 6%, transparent);
+    line-height: 1.25;
+}
+.sprint-bb-colcap-text strong { font-size: 1.05em; color: var(--tblr-body-color, #1e293b); }
+.sprint-bb-colcap-text small {
+    font-size: 0.68em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--sprint-fg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* What is free (or over) comes first and is the one coloured tile. */
+.sprint-bb-colcap-free strong { color: var(--sprint-fg-success); }
+.sprint-bb-colcap-free { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sprint-fg-success) 45%, transparent); }
+.sprint-bb-colcap-over strong,
+.sprint-bb-colcap-over small { color: var(--sprint-fg-danger); }
+.sprint-bb-colcap-over { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sprint-blocked) 55%, transparent); }
+
+/* While cards hang over a column: what the drop does to their owners. */
+.sprint-bb-col-impact {
+    margin-top: 7px;
+    padding: 5px 8px;
+    border-radius: var(--sprint-radius-sm);
+    background: var(--bb-surface);
+    box-shadow: inset 0 0 0 1px var(--bb-line);
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+    color: var(--tblr-body-color, #1e293b);
+}
+.sprint-bb-col-impact > .is-over { color: var(--sprint-fg-danger); font-weight: 700; }
+.sprint-bb-col-impact > .is-warn { color: var(--sprint-fg-orange); font-weight: 600; }
+.sprint-bb-col-impact > .is-muted { color: var(--sprint-fg-muted); }
+.sprint-bb-col-body {
+    flex: 1;
+    min-height: 90px;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.sprint-bb-col-empty,
+.sprint-bb-col-nomatch,
+.sprint-bb-group-empty {
+    padding: 14px 8px;
+    font-size: 0.85em;
+    text-align: center;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-group-empty { padding: 6px 8px; text-align: left; }
+
+/* --- Team capacity of a sprint: who still has room --- */
+.sprint-bb-team {
+    padding: 6px 10px 8px;
+    border-bottom: 1px solid var(--bb-line);
+    font-size: 0.82em;
+}
+.sprint-bb-team.is-empty { color: var(--sprint-fg-muted); }
+.sprint-bb-team > summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    list-style: none;
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--tblr-body-color, #1e293b);
+}
+.sprint-bb-team > summary::-webkit-details-marker { display: none; }
+.sprint-bb-team > summary:focus-visible { outline: 2px solid var(--sprint-focus); outline-offset: 2px; }
+.sprint-bb-team:not([open]) .sprint-bb-chevron { transform: rotate(-90deg); }
+.sprint-bb-team > summary > .sprint-cap-chip,
+.sprint-bb-team-ok { margin: 0 0 0 auto; font-size: 0.95em; }
+.sprint-bb-team-ok { font-weight: 600; color: var(--sprint-fg-success); }
+.sprint-bb-team-rows { margin-top: 5px; display: grid; gap: 1px; }
+.sprint-bb-member {
+    display: grid;
+    grid-template-columns: minmax(0, 5.5em) minmax(40px, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--sprint-fg-muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.sprint-bb-member:hover,
+.sprint-bb-member.is-active { background: color-mix(in srgb, var(--tblr-body-color, #1e293b) 8%, transparent); }
+.sprint-bb-member.is-active .sprint-bb-member-name { font-weight: 700; }
+.sprint-bb-member:focus-visible { outline: 2px solid var(--sprint-focus); outline-offset: -1px; }
+.sprint-bb-member-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--tblr-body-color, #1e293b);
+}
+.sprint-bb-member-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sprint-bb-member.is-over .sprint-bb-member-left { color: var(--sprint-fg-danger); font-weight: 700; }
+.sprint-bb-member.is-outsider .sprint-bb-member-bar,
+.sprint-bb-member.is-outsider .sprint-bb-member-left { color: var(--sprint-fg-orange); font-weight: 600; }
+.sprint-bb-member.is-outsider .sprint-bb-member-bar { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- Quick edit on a card --- */
+.sprint-bb-quick-open {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin: -1px -5px;
+    padding: 1px 5px;
+    border: 1px dashed transparent;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.sprint-bb-quick-open:hover,
+.sprint-bb-quick-open:focus-visible {
+    border-color: var(--tblr-primary, #0d6efd);
+    color: var(--tblr-body-color, #1e293b);
+    outline: none;
+}
+.sprint-bb-quick {
+    position: fixed;
+    z-index: 1060;
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--tblr-border-color, #dee2e6);
+    border-radius: var(--sprint-radius);
+    background: var(--tblr-bg-surface, #fff);
+    box-shadow: var(--sprint-shadow-hover);
+    text-align: left;
+}
+.sprint-bb-quick-field {
+    display: grid;
+    grid-template-columns: 7.5em minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.85em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-quick-error { font-size: 0.85em; color: var(--sprint-fg-danger); }
+.sprint-bb-quick-actions { display: flex; align-items: center; gap: 6px; }
+
+/* --- Project block --- */
+.sprint-bb-group {
+    border: 1px solid var(--bb-line);
+    border-radius: var(--sprint-radius);
+    background: color-mix(in srgb, var(--bb-surface) 55%, transparent);
+}
+.sprint-bb-group-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    font-weight: 700;
+    font-size: 0.92em;
+    color: var(--tblr-body-color, #1e293b);
+    cursor: pointer;
+    border-radius: var(--sprint-radius);
+}
+.sprint-bb-group-head:hover { background: color-mix(in srgb, var(--tblr-body-color, #1e293b) 5%, transparent); }
+.sprint-bb-group-head:focus-visible { outline: 2px solid var(--sprint-focus); outline-offset: -2px; }
+.sprint-bb-chevron {
+    font-size: 0.7em;
+    color: var(--sprint-fg-muted);
+    transition: transform var(--sprint-transition);
+}
+.sprint-bb-group.is-collapsed .sprint-bb-chevron { transform: rotate(-90deg); }
+.sprint-bb-group-icon { color: var(--sprint-fg-muted); font-size: 0.9em; }
+.sprint-bb-group-project > .sprint-bb-group-head .sprint-bb-group-icon { color: var(--sprint-fg-orange); }
+.sprint-bb-group-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sprint-bb-group-count {
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--sprint-fg-muted);
+    font-variant-numeric: tabular-nums;
+}
+.sprint-bb-group-open {
+    margin-left: auto;
+    padding: 0 4px;
+    font-size: 0.8em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-group-open:hover { color: var(--tblr-primary, #0d6efd); }
+.sprint-bb-group-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 8px 8px;
+}
+.sprint-bb-group.is-collapsed > .sprint-bb-group-body { display: none; }
+
+/* The project in one bar. It stays visible when the block is collapsed:
+   collapsed, the left column reads as the list of projects. */
+.sprint-bb-progress { padding: 0 10px 9px; }
+.sprint-bb-progress-figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin-bottom: 5px;
+    font-size: 0.78em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-figure > strong {
+    font-size: 1.15em;
+    color: var(--tblr-body-color, #1e293b);
+    font-variant-numeric: tabular-nums;
+}
+.sprint-bb-figure-done > strong {
+    font-size: 1.75em;
+    line-height: 1;
+    color: var(--sprint-fg-success);
+}
+.sprint-bb-track {
+    display: flex;
+    gap: 2px;
+    height: 9px;
+}
+.sprint-bb-seg {
+    flex: 1 1 0;
+    min-width: 5px;
+    border-radius: 2px;
+}
+.sprint-bb-seg:first-child { border-radius: 5px 2px 2px 5px; }
+.sprint-bb-seg:last-child  { border-radius: 2px 5px 5px 2px; }
+.sprint-bb-seg:only-child  { border-radius: 5px; }
+.sprint-bb-progress-text {
+    margin-top: 4px;
+    font-size: 0.75em;
+    color: var(--sprint-fg-muted);
+}
+
+/* --- Cards --- */
+.sprint-bb-card {
+    --bb-edge: var(--sprint-chart-other);
+    position: relative;
+    margin: 0;
+    padding: 7px 9px 7px 11px;
+    border: 1px solid var(--bb-line);
+    border-left: 3px solid var(--bb-edge);
+    border-radius: var(--sprint-radius-sm);
+    background: var(--bb-surface);
+    font-size: 0.88em;
+    box-shadow: var(--sprint-shadow);
+}
+.sprint-bb-card.is-child { margin-left: 14px; }
+.sprint-bb-card.is-child::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: -7px;
+    width: 8px;
+    height: 22px;
+    border-left: 1px solid var(--bb-line);
+    border-bottom: 1px solid var(--bb-line);
+    border-bottom-left-radius: 4px;
+}
+.sprint-bb-card[draggable="true"] { cursor: grab; }
+.sprint-bb-card[draggable="true"]:hover { box-shadow: var(--sprint-shadow-hover); }
+.sprint-bb-card[draggable="true"]:active { cursor: grabbing; }
+.sprint-bb-card.is-dragging { opacity: 0.4; }
+.sprint-bb-card.is-saving { opacity: 0.55; pointer-events: none; }
+/* Proposed: on its way to the sprint, not in it yet. */
+.sprint-bb-card.is-proposed {
+    --bb-edge: var(--bb-insprint);
+    border-style: dashed;
+    border-left-style: solid;
+}
+.sprint-bb-card.is-pending { --bb-edge: #f1c40f; }
+/* Proposed, but the kick-off cannot take it as it stands. */
+.sprint-bb-card.is-incomplete { --bb-edge: #fd7e14; }
+/* Left behind: proposed for a sprint that is over. */
+.sprint-bb-card.is-stale {
+    --bb-edge: var(--sprint-blocked);
+    background: color-mix(in srgb, var(--sprint-blocked) 12%, var(--bb-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sprint-blocked) 55%, transparent);
+}
+.sprint-stale-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: var(--sprint-radius-pill, 20px);
+    background: var(--sprint-blocked);
+    color: #fff;
+    font-size: 0.72em;
+    font-weight: 700;
+    white-space: nowrap;
+}
+tr.sprint-backlog-row[data-is-stale="1"] > td:first-child { box-shadow: inset 3px 0 0 var(--sprint-blocked); }
+.sprint-bb-card.is-blocked {
+    --bb-edge: var(--sprint-blocked);
+    background: color-mix(in srgb, var(--sprint-blocked) 6%, var(--bb-surface));
+}
+/* In the sprint: the edge takes the status colour. */
+.sprint-bb-card.is-insprint { --bb-edge: var(--sprint-todo); box-shadow: none; }
+.sprint-bb-card.is-insprint[data-bb-status="in_progress"] { --bb-edge: var(--sprint-progress); }
+.sprint-bb-card.is-insprint[data-bb-status="scheduled"]   { --bb-edge: var(--sprint-scheduled); }
+.sprint-bb-card.is-insprint[data-bb-status="review"]      { --bb-edge: var(--sprint-review); }
+.sprint-bb-card.is-insprint[data-bb-status="dependency"]  { --bb-edge: var(--sprint-dependency); }
+.sprint-bb-card.is-insprint[data-bb-status="blocked"]     { --bb-edge: var(--sprint-blocked); }
+.sprint-bb-card.is-insprint[data-bb-status="done"] {
+    --bb-edge: var(--sprint-done);
+    background: color-mix(in srgb, var(--sprint-done) 7%, var(--bb-surface));
+}
+.sprint-bb-card.is-insprint[data-bb-status="done"] .sprint-bb-card-name { color: var(--sprint-fg-muted); }
+/* A project task that is not on the backlog yet: an outline, not a card. */
+.sprint-bb-card.is-ghost {
+    border-style: dashed;
+    border-left-width: 1px;
+    background: transparent;
+    box-shadow: none;
+}
+.sprint-bb-card-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+.sprint-bb-card-head > i { flex: none; font-size: 0.9em; }
+.sprint-bb-card-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--tblr-body-color, #1e293b);
+    overflow-wrap: anywhere;
+}
+.sprint-bb-card.is-ghost .sprint-bb-card-name { font-weight: 500; color: var(--sprint-fg-muted); }
+.sprint-bb-card-tool {
+    flex: none;
+    color: var(--sprint-fg-muted);
+    font-size: 0.9em;
+    line-height: 1;
+    opacity: 0.55;
+    transition: opacity var(--sprint-transition);
+}
+.sprint-bb-card:hover .sprint-bb-card-tool,
+.sprint-bb-card-tool:focus-visible,
+.sprint-bb-card-tool[aria-expanded="true"] { opacity: 1; }
+.sprint-bb-card-tool:hover { color: var(--tblr-primary, #0d6efd); }
+.sprint-bb-move { flex: none; line-height: 1; }
+.sprint-bb-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-top: 3px;
+    font-size: 0.9em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-bb-card-meta > span,
+.sprint-bb-card-meta > a { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sprint-bb-card-link { color: var(--sprint-fg-muted); text-decoration: underline dotted; }
+/* What the owner has left in this sprint: one small chip next to the estimate. */
+.sprint-bb-card-meta > .sprint-bb-card-room {
+    align-self: center;
+    margin-right: 0;
+    padding: 0 7px;
+    font-size: 0.85em;
+    line-height: 1.6;
+}
+.sprint-bb-card-pills { margin-top: 4px; line-height: 1.7; }
+.sprint-bb-card-pills > :first-child { margin-left: 0; }
+/* The project behind the card, when the block header does not say it. */
+.sprint-bb-card-project {
+    margin-top: 2px;
+    font-size: 0.85em;
+    color: var(--sprint-fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* A gap in the planning is the one thing on a card that asks for action. */
+.sprint-bb-card-foot .sprint-plan-missing-badge { font-weight: 700; }
+.sprint-state-ready {
+    background: color-mix(in srgb, #198754 16%, var(--tblr-bg-surface, #fff));
+    color: color-mix(in srgb, #198754 55%, var(--tblr-body-color, #212529));
+    border-color: color-mix(in srgb, #198754 45%, transparent);
+}
+/* Opened from a sprint's checklist: the column of that sprint lights up. */
+.sprint-bb-col.is-target { box-shadow: 0 0 0 2px var(--tblr-primary, #0d6efd); }
+.sprint-bb-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin-top: 6px;
+}
+/* The action sits on the right, whatever precedes it. */
+.sprint-bb-card-foot > .btn { margin-left: auto; }
+.sprint-bb-card-foot .sprint-plan-missing-badge { margin-left: 0; white-space: normal; }
+.sprint-bb-card-foot .btn-sm { padding: 1px 8px; font-size: 0.92em; }
+.sprint-bb-note { font-size: 0.85em; color: var(--sprint-fg-muted); }
+
+/* --- Forecast dashboard of the Planning view --- */
+/* Planning is about figures: no filter bar, no single items. */
+.sprint-backlog-page[data-view="planning"] .sprint-backlog-filter,
+.sprint-backlog-page[data-view="planning"] .sprint-backlog-chips { display: none; }
+/* Same palette as the board, whose bars it reuses. */
+.sprint-backlog-forecast-body {
+    --bb-done: var(--sprint-done);
+    --bb-insprint: var(--tblr-primary, #0d6efd);
+    --bb-track: color-mix(in srgb, var(--tblr-body-color, #1e293b) 14%, transparent);
+    --bb-surface: var(--tblr-bg-surface, #fff);
+    --bb-well: var(--tblr-bg-surface-secondary, #f1f3f5);
+    --bb-line: var(--tblr-border-color, #dee2e6);
+}
+.sprint-backlog-forecast-body.sprint-is-loading { opacity: 0.55; }
+.sprint-fc-scope { margin: 10px 0 0; font-size: 0.85em; font-weight: 600; color: var(--sprint-fg-muted); }
+/* Three figures, no boxes: the numbers do the talking. */
+.sprint-fc-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 0;
+    margin-top: 16px;
+}
+.sprint-fc-figure {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 12px;
+    align-items: center;
+    padding: 0 28px;
+    border-left: 1px solid var(--tblr-border-color, #dee2e6);
+}
+.sprint-fc-figure:first-child { padding-left: 0; border-left: 0; }
+.sprint-fc-figure > strong {
+    grid-row: 1 / 3;
+    font-size: 2.1rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--tblr-body-color, #1e293b);
+}
+.sprint-fc-figure > span { font-size: 0.9rem; font-weight: 600; color: var(--tblr-body-color, #1e293b); }
+.sprint-fc-figure > small { font-size: 0.8rem; color: var(--sprint-fg-muted); font-variant-numeric: tabular-nums; }
+.sprint-fc-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-fc-flags > .is-danger { color: var(--sprint-fg-danger); font-weight: 600; }
+.sprint-fc-flags > .is-warn { color: var(--sprint-fg-orange); font-weight: 600; }
+.sprint-fc-title {
+    margin: 22px 0 10px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--tblr-body-color, #1e293b);
+}
+.sprint-fc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 14px;
+    align-items: start;
+}
+.sprint-fc-block {
+    --fc-accent: var(--tblr-primary, #0d6efd);
+    padding: 14px;
+    border: 1px solid var(--tblr-border-color, #dee2e6);
+    border-top: 3px solid var(--fc-accent);
+    border-radius: var(--sprint-radius);
+    background: var(--tblr-bg-surface-secondary, #f6f8fb);
+    min-width: 0;
+}
+.sprint-fc-block.is-active { --fc-accent: var(--sprint-done); }
+.sprint-fc-block.is-unplanned { --fc-accent: var(--sprint-todo); }
+.sprint-fc-block > header > h5 { margin: 0; font-size: 1.02rem; font-weight: 700; }
+.sprint-fc-sub {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-top: 2px;
+    font-size: 0.8em;
+    color: var(--sprint-fg-muted);
+}
+.sprint-fc-status { font-weight: 700; color: color-mix(in srgb, var(--fc-accent) 60%, var(--tblr-body-color, #1e293b)); }
+.sprint-fc-figures {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin-top: 10px;
+    font-size: 0.85em;
+    color: var(--sprint-fg-muted);
+    font-variant-numeric: tabular-nums;
+}
+.sprint-fc-figures strong { font-size: 1.2em; color: var(--tblr-body-color, #1e293b); }
+.sprint-fc-part { margin-top: 14px; }
+.sprint-fc-part > h6 {
+    margin: 0 0 6px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sprint-fg-muted);
+}
+.sprint-fc-mix { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.sprint-fc-legend,
+.sprint-fc-top { margin: 6px 0 0; padding: 0; list-style: none; font-size: 0.85em; }
+.sprint-fc-legend > li,
+.sprint-fc-top > li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 3px 0;
+    font-variant-numeric: tabular-nums;
+}
+.sprint-fc-top > li + li { border-top: 1px solid color-mix(in srgb, var(--tblr-border-color, #dee2e6) 60%, transparent); }
+.sprint-fc-legend > li > i { flex: none; align-self: center; width: 10px; height: 10px; border-radius: 3px; }
+.sprint-fc-legend > li > span,
+.sprint-fc-top-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sprint-fc-legend > li > em { min-width: 3em; text-align: right; font-style: normal; color: var(--sprint-fg-muted); }
+.sprint-fc-top-name > small { display: block; color: var(--sprint-fg-muted); }
+.sprint-fc-more,
+.sprint-fc-empty,
+.sprint-fc-note { margin: 6px 0 0; font-size: 0.82em; color: var(--sprint-fg-muted); }
+.sprint-fc-note { margin-top: 16px; }
+.sprint-fc-projects .sprint-bb-progress { padding: 8px 0 0; }
+
+/* --- Credit plan on the Credits page: customer x sprint --- */
+.sprint-cp-body.sprint-is-loading { opacity: 0.55; }
+.sprint-cp-strip { margin: 14px 0 18px; }
+.sprint-cp-strip .sprint-fc-figure { padding: 0 18px; column-gap: 9px; }
+.sprint-cp-strip .sprint-fc-figure:first-child { padding-left: 0; }
+.sprint-cp-strip .sprint-fc-figure > strong { font-size: 1.7rem; }
+.sprint-fc-figure.is-warn > strong { color: var(--sprint-fg-orange); }
+.sprint-cp-table { border-collapse: separate; border-spacing: 0; }
+.sprint-cp-table > thead > tr > th {
+    vertical-align: bottom;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+    border-bottom: 2px solid var(--tblr-border-color, #dee2e6);
+}
+.sprint-cp-table > thead > tr > th.is-active { box-shadow: inset 0 3px 0 var(--sprint-done); }
+.sprint-cp-sub { font-size: 0.75rem; font-weight: 500; color: var(--sprint-fg-muted); }
+.sprint-cp-table > tbody > tr > td,
+.sprint-cp-table > tfoot > tr > td,
+.sprint-cp-table > tfoot > tr > th { padding: 10px 12px; vertical-align: middle; }
+.sprint-cp-table > tfoot > tr > * { border-top: 2px solid var(--tblr-border-color, #dee2e6); font-weight: 700; }
+.sprint-cp-name { font-weight: 600; white-space: nowrap; }
+.sprint-cp-total { background: color-mix(in srgb, var(--tblr-body-color, #1e293b) 4%, transparent); }
+.sprint-cp-cell { --cp: var(--sprint-done); min-width: 120px; font-variant-numeric: tabular-nums; }
+.sprint-cp-cell.is-orange { --cp: #fd7e14; }
+.sprint-cp-cell.is-danger { --cp: var(--sprint-blocked); }
+.sprint-cp-cell.is-empty { text-align: center; color: var(--sprint-fg-muted); }
+.sprint-cp-num { display: flex; align-items: baseline; gap: 5px; }
+.sprint-cp-num > strong { font-size: 1.1rem; color: var(--tblr-body-color, #1e293b); }
+.sprint-cp-num > span { font-size: 0.8rem; color: var(--sprint-fg-muted); }
+.sprint-cp-bar {
+    position: relative;
+    display: flex;
+    height: 7px;
+    margin-top: 4px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--tblr-body-color, #1e293b) 14%, transparent);
+}
+.sprint-cp-assigned { background: var(--cp); }
+.sprint-cp-proposed {
+    background: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--cp) 75%, transparent) 0 3px,
+        color-mix(in srgb, var(--cp) 25%, transparent) 3px 6px
+    );
+}
+.sprint-cp-bar > i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--tblr-body-color, #1e293b);
+}
+.sprint-cp-cell > small { display: block; margin-top: 3px; font-size: 0.72rem; color: var(--sprint-fg-muted); }
+.sprint-cp-cell.is-orange > small { color: var(--sprint-fg-orange); }
+.sprint-cp-cell.is-danger > small { color: var(--sprint-fg-danger); font-weight: 700; }
+
+/* --- Selection: several cards, one change --- */
+.sprint-bb-pick {
+    flex: none;
+    margin: 0;
+    cursor: pointer;
+    opacity: 0.35;
+    transition: opacity var(--sprint-transition);
+}
+.sprint-bb-card:hover .sprint-bb-pick,
+.sprint-bb-pick:checked,
+.sprint-bb-pick:focus-visible,
+.sprint-bb-root.has-picked .sprint-bb-pick { opacity: 1; }
+.sprint-bb-card.is-picked {
+    box-shadow: 0 0 0 2px var(--tblr-primary, #0d6efd);
+    background: color-mix(in srgb, var(--tblr-primary, #0d6efd) 7%, var(--bb-surface));
+}
+.sprint-bb-group-head[draggable="true"] { cursor: grab; }
+.sprint-bb-group-head[draggable="true"]:active { cursor: grabbing; }
+.sprint-bb-dragghost {
+    position: fixed;
+    top: -200px;
+    left: -200px;
+    padding: 6px 14px;
+    border-radius: var(--sprint-radius);
+    background: var(--tblr-primary, #0d6efd);
+    color: #fff;
+    font-weight: 700;
+    box-shadow: 4px 4px 0 color-mix(in srgb, var(--tblr-primary, #0d6efd) 45%, transparent);
+}
+.sprint-bb-actionbar {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    z-index: 1040;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 24px);
+    padding: 8px 12px;
+    border: 1px solid var(--tblr-border-color, #dee2e6);
+    border-radius: var(--sprint-radius-lg);
+    background: var(--tblr-bg-surface, #fff);
+    color: var(--tblr-body-color, #1e293b);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.28);
+}
+.sprint-bb-actionbar.is-busy { pointer-events: none; opacity: 0.6; }
+.sprint-bb-actionbar-count {
+    padding: 2px 10px;
+    border-radius: var(--sprint-radius-pill);
+    background: var(--tblr-primary, #0d6efd);
+    color: #fff;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.sprint-bb-actionbar .form-select { width: auto; max-width: 190px; }
+.sprint-bb-actionbar .btn-link { padding-left: 4px; padding-right: 4px; text-decoration: none; }
+.sprint-bb-actionbar-sep { width: 1px; align-self: stretch; background: var(--tblr-border-color, #dee2e6); }
+/* Room for the bar under the last cards. */
+.sprint-backlog-page.has-picked { padding-bottom: 84px; }
+
+/* Just moved or changed: the card lights up where it landed, then calms down. */
+.sprint-bb-card.is-moved {
+    position: relative;
+    z-index: 1;
+    animation: sprint-bb-moved 6s ease-out both;
+}
+@keyframes sprint-bb-moved {
+    0% {
+        box-shadow: 0 0 0 3px var(--tblr-primary, #0d6efd), 0 0 22px 4px color-mix(in srgb, var(--tblr-primary, #0d6efd) 70%, transparent);
+        background-color: color-mix(in srgb, var(--tblr-primary, #0d6efd) 26%, var(--bb-surface));
+        transform: scale(1.03);
+    }
+    12% { transform: scale(1); }
+    70% {
+        box-shadow: 0 0 0 2px var(--tblr-primary, #0d6efd), 0 0 12px 1px color-mix(in srgb, var(--tblr-primary, #0d6efd) 35%, transparent);
+        background-color: color-mix(in srgb, var(--tblr-primary, #0d6efd) 12%, var(--bb-surface));
+    }
+    100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sprint-bb-card.is-moved {
+        animation: none;
+        box-shadow: 0 0 0 3px var(--tblr-primary, #0d6efd);
+    }
+}
+
+/* Age and "was in a sprint before" on a card. */
+.sprint-bb-age { color: var(--sprint-fg-muted); }
+.sprint-bb-carried { color: var(--sprint-fg-muted); }
+.sprint-bb-carried.is-often { color: var(--sprint-fg-orange); font-weight: 700; }
+.sprint-bb-add-form { margin: 0 0 0 auto; }
+/* While a card is dragged, every other column invites the drop. */
+.sprint-bb-root.is-dragging-card .sprint-bb-col:not(.is-drop) { border-style: dashed; border-top-style: solid; }
+
+@media (max-width: 700px) {
+    .sprint-bb-col,
+    .sprint-bb-col-unplanned { flex-basis: 86vw; max-width: 86vw; max-height: none; }
+    .sprint-bb-col-body { overflow-y: visible; }
+    .sprint-bb-legend { display: none; }
+}
+@media (hover: none) {
+    .sprint-bb-card-tool { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sprint-bb-col, .sprint-bb-chevron, .sprint-bb-card-tool, .sprint-bb-pick, .sprint-bb-groupby-btn { transition: none; }
+}
+/* === end backlog board === */

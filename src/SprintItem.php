@@ -423,7 +423,7 @@ class SprintItem extends CommonDBTM
         // Quick-edit button only when GLPI's own ACL (canUpdate) allows it,
         // so entity / technician / assignee-only restrictions are honored.
         $quickEditBtn = '';
-        if ($linkedItem->canUpdateItem()) {
+        if (SprintCache::canUpdate($itemtype, $itemsId)) {
             $currentStatus = 0;
             $currentPercent = 0;
             if ($itemtype === 'ProjectTask') {
@@ -1763,7 +1763,7 @@ HTML;
     // ---- Reload without losing the user's place ------------------------
     var KEY = 'sprint-reload-state';
     function barControls(bar) {
-        return bar.querySelectorAll('.sf-text, .sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint');
+        return bar.querySelectorAll('.sf-text, .sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint, .sf-plan');
     }
     ui.reload = function() {
         try {
@@ -1809,6 +1809,57 @@ HTML;
         })();
     }
     if (document.readyState === 'complete') { restore(); } else { window.addEventListener('load', restore); }
+
+    // ---- Stacked dialogs: the newest one always opens on top ------------
+    // Two open Bootstrap modals share one z-index, so the one that happens
+    // to come later in the page wins, and the hidden one keeps the focus.
+    // A dialog that opens over another gets its own layer (backdrop
+    // included), and the dialogs below hand over their focus trap until it
+    // closes again.
+    function isModal(el) { return !!(el && el.classList && el.classList.contains('modal')); }
+    function openModals(except) {
+        return Array.prototype.filter.call(document.querySelectorAll('.modal.show'), function(m) { return m !== except; });
+    }
+    function layerOf(el) { return parseInt(window.getComputedStyle(el).zIndex, 10) || 0; }
+    function focusTrap(m, on) {
+        try {
+            var inst = window.bootstrap.Modal.getInstance(m);
+            if (on) { inst._focustrap.activate(); } else { inst._focustrap.deactivate(); }
+        } catch (err) { /* no instance, or another Bootstrap build */ }
+    }
+    document.addEventListener('show.bs.modal', function(e) {
+        var m = e.target;
+        if (!isModal(m) || e.defaultPrevented) { return; }
+        var below = openModals(m);
+        if (!below.length) { return; }
+        var top = 1055;
+        below.forEach(function(b) {
+            top = Math.max(top, layerOf(b));
+            focusTrap(b, false);
+        });
+        m.style.zIndex = String(top + 20);
+        m.__sprintStacked = true;
+        // Bootstrap adds this dialog's backdrop right after the event.
+        setTimeout(function() {
+            var drops = document.querySelectorAll('.modal-backdrop');
+            if (m.__sprintStacked && drops.length) { drops[drops.length - 1].style.zIndex = String(top + 15); }
+        }, 0);
+    });
+    document.addEventListener('hidden.bs.modal', function(e) {
+        var m = e.target;
+        if (!isModal(m)) { return; }
+        if (m.__sprintStacked) {
+            m.style.zIndex = '';
+            m.__sprintStacked = false;
+        }
+        var rest = openModals(m);
+        if (!rest.length) { return; }
+        // Bootstrap just unlocked the page for the dialog that closed.
+        document.body.classList.add('modal-open');
+        var upper = rest[0];
+        rest.forEach(function(r) { if (layerOf(r) >= layerOf(upper)) { upper = r; } });
+        focusTrap(upper, true);
+    });
 
     // ---- Focus in and out of sprint dialogs ----------------------------
     function visible(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
@@ -2094,7 +2145,7 @@ JS;
         }
         echo "</select>";
         echo "<div class='form-text sprint-small text-muted' id='sprint-qe-carry-hint'>"
-            . __s('A fresh copy is created in the target sprint. The original stays in this sprint.', 'sprint')
+            . __s('A copy is placed on the backlog with the chosen sprint proposed, the owner and the carried capacity. The Scrum Master assigns it to the sprint. The original stays in this sprint.', 'sprint')
             . ($isMaster ? '' : ' ' . __s("Unless you are the target sprint's Scrum Master, this becomes a request.", 'sprint'))
             . "</div></div>";
         echo "</div></details>";
@@ -3255,9 +3306,9 @@ JS;
         $rendered = true;
 
         $title     = __s('Carry over: split the work', 'sprint');
-        $intro     = __s('Carrying over to %s. What was done stays in this sprint and the rest moves on. Both always add up to the original.', 'sprint');
+        $intro     = __s('Carrying over to %s. What was done stays in this sprint and the rest moves to the backlog with that sprint proposed, for the Scrum Master to assign. Both always add up to the original.', 'sprint');
         $introPlain = __s('Carrying over to %s.', 'sprint') . ' '
-            . __s('A fresh copy is created in the target sprint. The original stays in this sprint.', 'sprint');
+            . __s('A copy is placed on the backlog with the chosen sprint proposed, the owner and the carried capacity. The Scrum Master assigns it to the sprint. The original stays in this sprint.', 'sprint');
         $titlePlain = __s('Carry over to sprint', 'sprint');
         $lblReason = __s('Reason (optional)', 'sprint');
         $phReason  = __s('Why does this move on? It shows up in the retrospective.', 'sprint');
@@ -4218,10 +4269,13 @@ JS;
         // pending SprintRequest for the Scrum Master instead of being applied;
         // the rest of the update still goes through.
         $isFastlane = (int)($this->fields['is_fastlane'] ?? 0) === 1;
+        // Not for server-side bookkeeping: a carry-over moves a share to the
+        // backlog copy and takes it off this item, the total stays the same.
         if (
             !$isFastlane
             && array_key_exists('capacity', $input)
             && Config::isScrumMasterOnlyCapacity()
+            && !self::$skipCreditGuard
         ) {
             $sprintId = (int)($this->fields['plugin_sprint_sprints_id'] ?? $input['plugin_sprint_sprints_id'] ?? 0);
             if ($sprintId > 0 && !self::currentUserIsScrumMasterOf($sprintId)) {
@@ -4402,9 +4456,14 @@ JS;
      * a real sprint and a backlog row for the same item must not coexist.
      * No-op for manual items (no stable identity).
      *
+     * The exception is a carried-over row (carried_from_items_id): it is the
+     * continuation of a sprint item and waits on the backlog for the Scrum
+     * Master. It only goes when the item lands in $sprintId, the sprint that
+     * row is proposed for, by another route.
+     *
      * @return int Number of backlog rows removed.
      */
-    public static function removeBacklogDuplicatesForLinkedItem(string $itemtype, int $itemsId): int
+    public static function removeBacklogDuplicatesForLinkedItem(string $itemtype, int $itemsId, int $sprintId = 0): int
     {
         if ($itemtype === '' || $itemsId <= 0) {
             return 0;
@@ -4418,6 +4477,10 @@ JS;
         ]);
         $removed = 0;
         foreach ($rows as $row) {
+            if ((int)($row['carried_from_items_id'] ?? 0) > 0
+                && (int)($row['proposed_sprints_id'] ?? 0) !== $sprintId) {
+                continue;
+            }
             if ($si->delete(['id' => (int)$row['id']], 1)) {
                 $removed++;
             }
@@ -4433,7 +4496,7 @@ JS;
         $itemtype = (string)($this->fields['itemtype'] ?? '');
         $itemsId  = (int)($this->fields['items_id'] ?? 0);
         if ($sprintId > 0) {
-            self::removeBacklogDuplicatesForLinkedItem($itemtype, $itemsId);
+            self::removeBacklogDuplicatesForLinkedItem($itemtype, $itemsId, $sprintId);
         } else {
             Backlog::logFlow($this->fields, 'in');
         }
@@ -4456,7 +4519,7 @@ JS;
         $itemtype = (string)($this->fields['itemtype'] ?? '');
         $itemsId  = (int)($this->fields['items_id'] ?? 0);
         if ($sprintId > 0) {
-            self::removeBacklogDuplicatesForLinkedItem($itemtype, $itemsId);
+            self::removeBacklogDuplicatesForLinkedItem($itemtype, $itemsId, $sprintId);
         }
         if (array_key_exists('_tags', $this->input)) {
             self::setTagsForItem((int)$this->getID(), (array)$this->input['_tags']);
@@ -4709,16 +4772,20 @@ JS;
     }
 
     /**
-     * Carry an item over to another sprint: create a fresh copy in the target
-     * while leaving the source intact, so unfinished items stay in the current
-     * sprint's review and continue in the next as a new planning entry.
+     * Carry an item over to another sprint. The source stays where it is, so
+     * unfinished work remains visible in the current sprint's review. The
+     * continuation lands on the backlog with the target sprint proposed, the
+     * owner kept and the carried capacity: items only enter a sprint when its
+     * Scrum Master assigns them from the backlog.
      *
      * $carryCapacity / $carryCredits split the work: that share moves to the
-     * copy and comes off the source, so both sprints add up to the original
-     * (5% planned, 2% done → keep 2%, carry 3%). The copy then keeps the owner
-     * when they are a member of the target sprint. Without a split (null) the
-     * copy starts unowned at 0 and is re-estimated. Fastlane capacity lives
-     * on SprintFastlaneMember and is never split here.
+     * backlog row and comes off the source, so both add up to the original
+     * (5% planned, 2% done → keep 2%, carry 3%). Without a split (null) the
+     * backlog row starts at 0 and is re-estimated. Fastlane capacity lives on
+     * SprintFastlaneMember and is never split here.
+     *
+     * Returns the id of the backlog row (or of the row that already holds the
+     * same linked GLPI item in the target sprint), 0 on failure.
      */
     public static function carryOverTo(int $sourceItemId, int $targetSprintId, ?float $carryCapacity = null, ?float $carryCredits = null, string $reason = ''): int
     {
@@ -4726,12 +4793,14 @@ JS;
             SprintCreditFall::TYPE_CARRYOVER,
             $targetSprintId,
             $reason,
-            static fn() => self::copyToSprint($sourceItemId, $targetSprintId, $carryCapacity, $carryCredits)
+            static fn() => self::copyToBacklogFor($sourceItemId, $targetSprintId, $carryCapacity, $carryCredits)
         );
     }
 
-    private static function copyToSprint(int $sourceItemId, int $targetSprintId, ?float $carryCapacity, ?float $carryCredits): int
+    private static function copyToBacklogFor(int $sourceItemId, int $targetSprintId, ?float $carryCapacity, ?float $carryCredits): int
     {
+        global $DB;
+
         if ($sourceItemId <= 0 || $targetSprintId <= 0) {
             return 0;
         }
@@ -4754,21 +4823,19 @@ JS;
         $itemtype = (string)($source->fields['itemtype'] ?? '');
         $itemsId  = (int)($source->fields['items_id'] ?? 0);
 
-        // Reuse an existing row if the same GLPI item is already linked in the
-        // target — manual items have no stable identity.
-        if ($itemtype !== '' && $itemsId > 0) {
+        // The same GLPI item already sits in the target sprint: nothing to add.
+        // Manual items have no stable identity.
+        if (self::isLinkedItemInSprint($targetSprintId, $itemtype, $itemsId)) {
             $existing = (new self())->find([
                 'plugin_sprint_sprints_id' => $targetSprintId,
                 'itemtype'                 => $itemtype,
                 'items_id'                 => $itemsId,
             ]);
-            if (count($existing) > 0) {
-                $first = reset($existing);
-                return (int)$first['id'];
-            }
+            $first = reset($existing);
+            return (int)$first['id'];
         }
 
-        // The customer travels with the work, but only into a sprint it is
+        // The customer travels with the work, but only towards a sprint it is
         // valid for; elsewhere the copy lands unattributed, and says so.
         $customerId = (int)($source->fields['plugin_sprint_sprintcustomers_id'] ?? 0);
         if ($customerId > 0 && !SprintCustomer::isChargeableInSprint($customerId, $targetSprintId, false)) {
@@ -4785,7 +4852,6 @@ JS;
 
         // The carried share never exceeds what the source holds.
         $isFastlane = (int)($source->fields['is_fastlane'] ?? 0) === 1;
-        $split      = $carryCapacity !== null || $carryCredits !== null;
         $capacity   = $isFastlane ? 0.0 : min(
             SprintMember::normalizeCapacity($carryCapacity ?? 0),
             (float)($source->fields['capacity'] ?? 0)
@@ -4794,50 +4860,78 @@ JS;
             SprintCustomer::normalizeCredits($carryCredits ?? 0),
             (float)($source->fields['credits'] ?? 0)
         );
-        $ownerId    = 0;
-        if ($split) {
-            $sourceOwner = (int)($source->fields['users_id'] ?? 0);
-            if ($sourceOwner > 0 && countElementsInTable(SprintMember::getTable(), [
-                'plugin_sprint_sprints_id' => $targetSprintId,
-                'users_id'                 => $sourceOwner,
-            ]) > 0) {
-                $ownerId = $sourceOwner;
+        $ownerId    = (int)($source->fields['users_id'] ?? 0);
+
+        // A linked GLPI item has one backlog row at most: a second carry-over
+        // re-aims that row and adds its share instead of duplicating it.
+        $backlogId = self::findBacklogRowId($itemtype, $itemsId);
+        if ($backlogId > 0) {
+            $row = new self();
+            $row->getFromDB($backlogId);
+            $update = [
+                'id'                  => $backlogId,
+                'proposed_sprints_id' => $targetSprintId,
+            ];
+            if ((int)($row->fields['users_id'] ?? 0) === 0 && $ownerId > 0) {
+                $update['users_id'] = $ownerId;
             }
+            if ($capacity > 0) {
+                $update['capacity'] = (float)($row->fields['capacity'] ?? 0) + $capacity;
+            }
+            if ($credits > 0) {
+                $update['credits'] = (float)($row->fields['credits'] ?? 0) + $credits;
+                if ((int)($row->fields['plugin_sprint_sprintcustomers_id'] ?? 0) === 0) {
+                    $update['plugin_sprint_sprintcustomers_id'] = $customerId;
+                }
+            }
+            $ok = self::withoutCreditGuard(static fn() => $row->update($update));
+            $newId = $ok ? $backlogId : 0;
+        } else {
+            $copy  = new self();
+            $newId = self::withoutCreditGuard(
+                static function () use ($copy, $targetSprintId, $source, $itemtype, $itemsId, $customerId, $ownerId, $capacity, $credits) {
+                    return (int)$copy->add([
+                        'plugin_sprint_sprints_id' => 0,
+                        'proposed_sprints_id'      => $targetSprintId,
+                        'name'                     => (string)($source->fields['name'] ?? ''),
+                        'description'              => (string)($source->fields['description'] ?? ''),
+                        'itemtype'                 => $itemtype,
+                        'items_id'                 => $itemsId,
+                        'status'                   => self::STATUS_TODO,
+                        'priority'                 => (int)($source->fields['priority'] ?? 3),
+                        'story_points'             => (int)($source->fields['story_points'] ?? 0),
+                        // Classification travels with the work, execution state resets.
+                        'plugin_sprint_sprintcategories_id' => (int)($source->fields['plugin_sprint_sprintcategories_id'] ?? 0),
+                        'plugin_sprint_sprintepics_id'      => (int)($source->fields['plugin_sprint_sprintepics_id'] ?? 0),
+                        'plugin_sprint_sprintcustomers_id'  => $customerId,
+                        'users_id'                 => $ownerId,
+                        // The carried share: 0 without a split, to be re-estimated.
+                        'capacity'                 => $capacity,
+                        'capacity_justification'   => (string)($source->fields['capacity_justification'] ?? ''),
+                        'credits'                  => $credits,
+                        'plugin_sprint_sprintcreditproducts_id' => (int)($source->fields['plugin_sprint_sprintcreditproducts_id'] ?? 0),
+                        'is_fastlane'              => (int)($source->fields['is_fastlane'] ?? 0),
+                        'is_blocked'               => 0,
+                        'note'                     => '',
+                    ]);
+                }
+            );
         }
 
-        $copy  = new self();
-        $newId = self::withoutAssignGuard(static fn() => self::withoutCreditGuard(
-            static function () use ($copy, $targetSprintId, $source, $itemtype, $itemsId, $customerId, $ownerId, $capacity, $credits) {
-            return (int)$copy->add([
-                'plugin_sprint_sprints_id' => $targetSprintId,
-                'name'                     => (string)($source->fields['name'] ?? ''),
-                'description'              => (string)($source->fields['description'] ?? ''),
-                'itemtype'                 => $itemtype,
-                'items_id'                 => $itemsId,
-                'status'                   => self::STATUS_TODO,
-                'priority'                 => (int)($source->fields['priority'] ?? 3),
-                'story_points'             => (int)($source->fields['story_points'] ?? 0),
-                // Classification travels with the work — execution state resets.
-                'plugin_sprint_sprintcategories_id' => (int)($source->fields['plugin_sprint_sprintcategories_id'] ?? 0),
-                'plugin_sprint_sprintepics_id'      => (int)($source->fields['plugin_sprint_sprintepics_id'] ?? 0),
-                'plugin_sprint_sprintcustomers_id'  => $customerId,
-                'users_id'                 => $ownerId,
-                // The carried share; 0 without a split, to be re-estimated.
-                'capacity'                 => $capacity,
-                'capacity_justification'   => (string)($source->fields['capacity_justification'] ?? ''),
-                'credits'                  => $credits,
-                'plugin_sprint_sprintcreditproducts_id' => (int)($source->fields['plugin_sprint_sprintcreditproducts_id'] ?? 0),
-                'is_fastlane'              => (int)($source->fields['is_fastlane'] ?? 0),
-                'is_blocked'               => 0,
-                'note'                     => '',
-            ]);
-            }
-        ));
+        if ($newId <= 0) {
+            return 0;
+        }
+
+        // Where this row came from. Written outside add()/update(), which
+        // drop the field from posted input (see sanitizeInput()).
+        if (self::hasCarriedFromField()) {
+            $DB->update(self::getTable(), ['carried_from_items_id' => $sourceItemId], ['id' => $newId]);
+        }
 
         // What moved on comes off the source. Bookkeeping, not a re-plan: the
         // total is unchanged, so it skips the capacity approval (an AJAX-layer
         // guard) and the credits right, like the copy above does.
-        if ($newId > 0 && ($capacity > 0 || $credits > 0)) {
+        if ($capacity > 0 || $credits > 0) {
             $rest = ['id' => $sourceItemId];
             if ($capacity > 0) {
                 $rest['capacity'] = (float)($source->fields['capacity'] ?? 0) - $capacity;
@@ -4851,13 +4945,129 @@ JS;
         return $newId;
     }
 
+    /** The carried_from_items_id column exists (added in 1.3.5). */
+    private static function hasCarriedFromField(): bool
+    {
+        global $DB;
+        static $has = null;
+        if ($has === null) {
+            $has = $DB->fieldExists(self::getTable(), 'carried_from_items_id');
+        }
+        return $has;
+    }
+
     /**
-     * Carry-over entry point for every UI path. The Scrum Master of the target
-     * sprint carries over straight away; anyone else files a 'carryover'
-     * request that lands in that sprint's Requests tab. Checks entity access
-     * to both sprints; the caller checks the edit right on the item.
+     * Where the work of these sprint items went: per source item id the
+     * sprints it was carried over to, each as
+     * ['sprint_id' => int, 'name' => string, 'backlog' => bool]. 'backlog'
+     * means the continuation still waits on the backlog with that sprint
+     * proposed. Reads the recorded origin, plus (for carry-overs from before
+     * 1.3.5) a later row for the same linked GLPI item in another sprint.
      *
-     * @return array{ok: bool, requested: bool, new_id: int, message: string}
+     * @param array<int, array<string, mixed>> $rows sprint item rows (id, plugin_sprint_sprints_id, itemtype, items_id)
+     * @return array<int, array<int, array{sprint_id: int, name: string, backlog: bool}>>
+     */
+    public static function getCarriedTargets(array $rows): array
+    {
+        global $DB;
+
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[(int)$row['id']] = $row;
+        }
+        if (!$byId) {
+            return [];
+        }
+
+        // [sourceId][sprintId] => on the backlog (true) or in the sprint (false)
+        $found = [];
+        $note  = static function (int $sourceId, int $sprintId, bool $backlog) use (&$found): void {
+            if ($sprintId <= 0) {
+                return;
+            }
+            // "In the sprint" wins over "still on the backlog".
+            $found[$sourceId][$sprintId] = ($found[$sourceId][$sprintId] ?? true) && $backlog;
+        };
+
+        if (self::hasCarriedFromField()) {
+            foreach ($DB->request([
+                'SELECT' => ['carried_from_items_id', 'plugin_sprint_sprints_id', 'proposed_sprints_id'],
+                'FROM'   => self::getTable(),
+                'WHERE'  => ['carried_from_items_id' => array_keys($byId)],
+            ]) as $copy) {
+                $sourceId = (int)$copy['carried_from_items_id'];
+                $inSprint = (int)$copy['plugin_sprint_sprints_id'];
+                if ($inSprint === (int)($byId[$sourceId]['plugin_sprint_sprints_id'] ?? 0)) {
+                    continue;
+                }
+                $note($sourceId, $inSprint > 0 ? $inSprint : (int)$copy['proposed_sprints_id'], $inSprint === 0);
+            }
+        }
+
+        // Same linked item, created later, in another sprint.
+        $byType = [];
+        foreach ($byId as $id => $row) {
+            $itemtype = (string)($row['itemtype'] ?? '');
+            $itemsId  = (int)($row['items_id'] ?? 0);
+            if ($itemtype !== '' && $itemsId > 0) {
+                $byType[$itemtype][$itemsId][] = $id;
+            }
+        }
+        foreach ($byType as $itemtype => $sources) {
+            foreach ($DB->request([
+                'SELECT' => ['id', 'items_id', 'plugin_sprint_sprints_id'],
+                'FROM'   => self::getTable(),
+                'WHERE'  => [
+                    'itemtype' => $itemtype,
+                    'items_id' => array_keys($sources),
+                    ['NOT' => ['plugin_sprint_sprints_id' => 0]],
+                ],
+            ]) as $other) {
+                foreach ($sources[(int)$other['items_id']] as $sourceId) {
+                    if ((int)$other['id'] > $sourceId
+                        && (int)$other['plugin_sprint_sprints_id'] !== (int)($byId[$sourceId]['plugin_sprint_sprints_id'] ?? 0)) {
+                        $note($sourceId, (int)$other['plugin_sprint_sprints_id'], false);
+                    }
+                }
+            }
+        }
+
+        if (!$found) {
+            return [];
+        }
+        $sprintIds = [];
+        foreach ($found as $targets) {
+            $sprintIds += $targets;
+        }
+        $names = [];
+        foreach ($DB->request([
+            'SELECT' => ['id', 'name'],
+            'FROM'   => Sprint::getTable(),
+            'WHERE'  => ['id' => array_keys($sprintIds)],
+        ]) as $sp) {
+            $names[(int)$sp['id']] = (string)$sp['name'];
+        }
+
+        $out = [];
+        foreach ($found as $sourceId => $targets) {
+            foreach ($targets as $sprintId => $backlog) {
+                if (!isset($names[$sprintId])) {
+                    continue;
+                }
+                $out[$sourceId][] = ['sprint_id' => $sprintId, 'name' => $names[$sprintId], 'backlog' => $backlog];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Carry-over entry point for every UI path. The continuation always lands
+     * on the backlog with the target sprint proposed (see carryOverTo()), so
+     * nobody needs a request: assigning it is the Scrum Master's step. Checks
+     * entity access to both sprints; the caller checks the edit right on the
+     * item. 'requested' is kept for the callers and is always false.
+     *
+     * @return array{ok: bool, requested: bool, new_id: int, message: string, sprint_name: string, on_backlog: bool}
      */
     public static function carryOverOrRequest(
         int $itemId,
@@ -4866,7 +5076,9 @@ JS;
         ?float $carryCredits = null,
         string $reason = ''
     ): array {
-        $fail = static fn(string $msg) => ['ok' => false, 'requested' => false, 'new_id' => 0, 'message' => $msg];
+        $fail = static fn(string $msg) => [
+            'ok' => false, 'requested' => false, 'new_id' => 0, 'message' => $msg, 'sprint_name' => '', 'on_backlog' => false,
+        ];
 
         $item = new self();
         if ($itemId <= 0 || !$item->getFromDB($itemId) || !$item->hasEntityAccess()) {
@@ -4884,37 +5096,35 @@ JS;
         }
         $name = (string)$target->fields['name'];
 
-        if (!self::currentUserIsScrumMasterOf($targetSprintId)) {
-            $reqId = SprintRequest::createPending(
-                SprintRequest::TYPE_CARRYOVER,
-                $itemId,
-                $targetSprintId,
-                (float)($carryCapacity ?? 0),
-                $reason
-            );
-            if ($reqId <= 0) {
-                return $fail(__('Request failed', 'sprint'));
+        // Same lock as an edit: while a request on this item waits for the
+        // Scrum Master, nobody else moves a share of it (the source update
+        // would be refused and leave the backlog copy with the share).
+        $pending = SprintRequest::getAnyPendingForItem($itemId);
+        if ($pending !== null) {
+            $reqSprintId = (int)($pending['plugin_sprint_sprints_id'] ?? 0);
+            if ($reqSprintId > 0 && !self::currentUserIsScrumMasterOf($reqSprintId)) {
+                return $fail(__('This item is locked while a request is pending Scrum Master approval.', 'sprint'));
             }
-            return [
-                'ok'        => true,
-                'requested' => true,
-                'new_id'    => 0,
-                'message'   => sprintf(
-                    __('Carry-over requested — the Scrum Master of %s will review it.', 'sprint'),
-                    plugin_sprint_html($name)
-                ),
-            ];
         }
 
         $newId = self::carryOverTo($itemId, $targetSprintId, $carryCapacity, $carryCredits, $reason);
         if ($newId <= 0) {
             return $fail(__('Could not carry the item over to the target sprint', 'sprint'));
         }
+        $copy      = new self();
+        $onBacklog = $copy->getFromDB($newId) && (int)($copy->fields['plugin_sprint_sprints_id'] ?? 0) === 0;
         return [
-            'ok'        => true,
-            'requested' => false,
-            'new_id'    => $newId,
-            'message'   => sprintf(__('Carried over to %s', 'sprint'), plugin_sprint_html($name)),
+            'ok'          => true,
+            'requested'   => false,
+            'new_id'      => $newId,
+            'sprint_name' => $name,
+            'on_backlog'  => $onBacklog,
+            'message'     => sprintf(
+                $onBacklog
+                    ? __('Carried over to the backlog, proposed for %s. The Scrum Master assigns it to the sprint.', 'sprint')
+                    : __('Carried over to %s', 'sprint'),
+                plugin_sprint_html($name)
+            ),
         ];
     }
 
@@ -4968,6 +5178,9 @@ JS;
     /** Validate itemtype against the allowlist and cast numeric fields. */
     private static function sanitizeInput(array $input, ?array $stored = null): array
     {
+        // Bookkeeping of carryOverTo(), never taken from posted input.
+        unset($input['carried_from_items_id']);
+
         $allowedTypes = array_keys(self::getLinkedItemTypes());
         if (isset($input['itemtype']) && !in_array($input['itemtype'], $allowedTypes, true)) {
             $input['itemtype'] = '';
@@ -5573,7 +5786,7 @@ JS;
      * ticket reopened after its sprint was completed). The button opens the
      * shared carry-over dialog (window.sprintCarrySplit) and posts to
      * ajax/carryover.php with the reason; the target sprint's Scrum Master
-     * carries over at once, anyone else files a request.
+     * continuation lands on the backlog with that sprint proposed.
      */
     public static function renderCarryOverCard(self $item, string $redirect = ''): void
     {
@@ -5606,7 +5819,7 @@ JS;
         echo "<h4 class='card-title mb-1'>" . SprintIcon::html(SprintIcon::CARRYOVER, 'text-success me-1')
             . __('Carry over to sprint', 'sprint') . "</h4>";
         echo "<p class='text-muted sprint-small mb-2'>"
-            . htmlescape(__('A fresh copy is created in the target sprint. The original stays in this sprint.', 'sprint'))
+            . htmlescape(__('A copy is placed on the backlog with the chosen sprint proposed, the owner and the carried capacity. The Scrum Master assigns it to the sprint. The original stays in this sprint.', 'sprint'))
             . "</p>";
 
         if ($pending !== null) {
@@ -5655,9 +5868,6 @@ JS;
         echo "<button type='submit' name='carry_over_item' value='1' class='btn btn-success sprint-carry-submit'>"
             . SprintIcon::html(SprintIcon::CARRYOVER, 'me-1') . __('Carry over', 'sprint') . "</button>";
         Html::closeForm();
-        echo "<div class='form-text sprint-small text-muted'><i class='fas fa-user-shield me-1' aria-hidden='true'></i>"
-            . htmlescape(__('Carry-overs into a sprint you are not Scrum Master of are sent to that sprint\'s Scrum Master for approval.', 'sprint'))
-            . "</div>";
         echo "</div></div>";
 
         self::renderCarrySplitModalUI();

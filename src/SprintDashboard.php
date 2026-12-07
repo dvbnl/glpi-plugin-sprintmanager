@@ -74,11 +74,6 @@ class SprintDashboard extends CommonGLPI
         self::renderNextSteps($sprint);
 
         // === View toggle (compact segmented control, choice persisted) ===
-        // The stand-up is a daily action, so it sits right next to the toggle
-        // while the sprint runs ('' when the user may not start or open one).
-        $standup = (string)($sprint->fields['status'] ?? '') === Sprint::STATUS_ACTIVE
-            ? SprintMeeting::startStandupButton((int)$ID)
-            : '';
         echo "<div class='sprint-dash-toolbar'>";
         echo "<div class='btn-group btn-group-sm' role='group' aria-label='" . __s('View', 'sprint') . "'>";
         echo "<button type='button' id='sprint_btn_global' class='btn btn-sm btn-primary' aria-pressed='true' onclick='sprintToggleView(\"global\")'>" .
@@ -86,10 +81,9 @@ class SprintDashboard extends CommonGLPI
         echo "<button type='button' id='sprint_btn_personal' class='btn btn-sm btn-outline-secondary' aria-pressed='false' onclick='sprintToggleView(\"personal\")'>" .
             "<i class='fas fa-user me-1' aria-hidden='true'></i>" . __s('My work', 'sprint') . "</button>";
         echo "</div>";
-        if ($standup !== '') {
-            echo "<div class='sprint-dash-toolbar-end'>" . $standup . "</div>";
-        }
         echo "</div>";
+
+        self::renderToday($sprint, $personalStats, $globalStats, count($helperDepIds));
 
         // === Global view ===
         // Key figures, then the (collapsible, remembered) analysis zone with
@@ -108,7 +102,6 @@ class SprintDashboard extends CommonGLPI
         self::showVelocityChart($sprint);
         self::showMemberActivityChart($ID);
         self::closeCollapsible();
-        self::renderMyWork($ID, $currentUserId, $personalStats, count($helperDepIds));
         self::showAtRiskWidget($sprint);
         self::showFastlaneItems($ID, null, 'global');
         self::showDependencyItems($ID, null, 'global');
@@ -143,6 +136,20 @@ class SprintDashboard extends CommonGLPI
             gBtn.setAttribute('aria-pressed', personal ? 'false' : 'true');
             pBtn.setAttribute('aria-pressed', personal ? 'true' : 'false');
             try { localStorage.setItem('sprint-dashboard-view', view); } catch (e) {}
+        }
+        function sprintTodayGo(view, key) {
+            sprintToggleView(view);
+            var root = document.getElementById(view === 'personal' ? 'sprint_view_personal' : 'sprint_view_global');
+            var el = root ? root.querySelector('[data-sprint-collapse-key^=\"' + key + '\"]') : null;
+            if (!el) { return; }
+            if (el.classList.contains('sprint-collapsed')) {
+                var head = el.querySelector('.sprint-collapsible-header');
+                if (head) { head.click(); }
+            }
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.classList.remove('sprint-today-target');
+            void el.offsetWidth;
+            el.classList.add('sprint-today-target');
         }
         (function() {
             var saved = null;
@@ -216,53 +223,73 @@ class SprintDashboard extends CommonGLPI
             return;
         }
 
-        // The kick-off counts as held once its guided session is completed or
-        // its date has passed. The step links to the meeting when there is one.
-        $kickoffDone = false;
-        $kickoffUrl  = self::sprintTabUrl($id, SprintMeeting::class);
-        $now         = (string)($_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s'));
+        // "Planned" and "completed" are two things: the kick-off is held once
+        // its guided session is completed. A scheduled one stays planned,
+        // whatever its date. The step links to the meeting when there is one.
+        $kickoffDone    = false;
+        $kickoffPlanned = '';
+        $kickoffUrl     = self::sprintTabUrl($id, SprintMeeting::class);
+        $firstKickoff   = true;
         foreach ((new SprintMeeting())->find([
             'plugin_sprint_sprints_id' => $id,
             'meeting_type'             => SprintMeeting::TYPE_KICKOFF,
         ], ['date_meeting ASC']) as $row) {
-            $kickoffUrl = SprintMeeting::getFormURLWithID((int)$row['id']);
-            if ((string)($row['meeting_status'] ?? '') === 'completed'
-                || (!empty($row['date_meeting']) && (string)$row['date_meeting'] <= $now)) {
+            if ((string)($row['meeting_status'] ?? '') === 'completed') {
                 $kickoffDone = true;
+                $kickoffUrl  = SprintMeeting::getFormURLWithID((int)$row['id']);
                 break;
+            }
+            if ($firstKickoff) {
+                $firstKickoff   = false;
+                $kickoffUrl     = SprintMeeting::getFormURLWithID((int)$row['id']);
+                $kickoffPlanned = !empty($row['date_meeting'])
+                    ? __('Planned', 'sprint') . ' ' . Html::convDateTime($row['date_meeting'])
+                    : __('Planned', 'sprint');
             }
         }
 
-        // Each step: done, label, url, icon, and optionally the HTML of an action.
+        // Each step: done, label, url, icon, the HTML of an action (optional)
+        // and a state shown behind the label (optional).
         $steps = [
-            [$members > 0, __('Add the team and their capacity', 'sprint'), self::sprintTabUrl($id, SprintMember::class), 'fas fa-users', ''],
+            [$members > 0, __('Add the team and their capacity', 'sprint'), self::sprintTabUrl($id, SprintMember::class), 'fas fa-users', '', ''],
         ];
         if (Backlog::canView()) {
-            $steps[] = [$items > 0, __('Plan items from the backlog', 'sprint'), Backlog::getSearchURL(), 'fas fa-inbox', ''];
+            // The backlog opens on the board, at the column of this sprint.
+            $steps[] = [$items > 0, __('Plan items from the backlog', 'sprint'), Backlog::getSearchURL() . '?focus_sprint=' . $id, 'fas fa-inbox', '', ''];
         } else {
-            $steps[] = [$items > 0, __('Add sprint items', 'sprint'), self::sprintTabUrl($id, SprintItem::class), 'fas fa-list-ul', ''];
+            $steps[] = [$items > 0, __('Add sprint items', 'sprint'), self::sprintTabUrl($id, SprintItem::class), 'fas fa-list-ul', '', ''];
         }
-        $steps[] = [$meetings > 0, __('Schedule the meetings', 'sprint'), self::sprintTabUrl($id, SprintMeeting::class), 'fas fa-calendar', ''];
-        $steps[] = [$kickoffDone, __('Hold the kick-off', 'sprint'), $kickoffUrl, 'fas fa-flag', ''];
+        $steps[] = [$meetings > 0, __('Schedule the meetings', 'sprint'), self::sprintTabUrl($id, SprintMeeting::class), 'fas fa-calendar', '', ''];
+        $steps[] = [$kickoffDone, __('Hold the kick-off', 'sprint'), $kickoffUrl, 'fas fa-flag', '', $kickoffDone ? __('Completed', 'sprint') : $kickoffPlanned];
         // Starting is an action, not a page: the step is the start button
         // itself ('' when the user may not start the sprint).
-        $steps[] = [$started, __('Start the sprint', 'sprint'), '', 'fas fa-play', $started ? '' : Sprint::startButton($id)];
+        $steps[] = [$started, __('Start the sprint', 'sprint'), '', 'fas fa-play', $started ? '' : Sprint::startButton($id), ''];
 
         echo "<section class='sprint-section sprint-next-steps' aria-label='" . __s('Next steps', 'sprint') . "'>";
         echo "<div class='sprint-section-header'><h3 class='sprint-section-title'><i class='fas fa-route me-2' aria-hidden='true'></i>"
             . __s('Next steps', 'sprint') . "</h3></div>";
         echo "<div class='sprint-section-body'><ol class='sprint-next-steps-list'>";
-        foreach ($steps as [$done, $label, $url, $icon, $action]) {
+        // One step is next: the first open one. Only that one is filled.
+        $nextShown = false;
+        foreach ($steps as [$done, $label, $url, $icon, $action, $state]) {
+            $stateHtml = $state !== '' ? "<span class='sprint-step-state'>" . htmlescape($state) . "</span>" : '';
+            $isNext    = !$done && !$nextShown;
+            if ($isNext) {
+                $nextShown = true;
+            }
+            $nextClass = $isNext ? ' sprint-step-next' : '';
+            $nextAttr  = $isNext ? " aria-current='step'" : '';
             echo "<li>";
             if ($done) {
                 echo "<span class='sprint-chip sprint-chip-lg sprint-chip-success'><i class='fas fa-circle-check' aria-hidden='true'></i> "
-                    . htmlescape($label) . " <span class='visually-hidden'>(" . __s('done', 'sprint') . ")</span></span>";
+                    . htmlescape($label) . ($stateHtml !== '' ? $stateHtml : " <span class='visually-hidden'>(" . __s('done', 'sprint') . ")</span>") . "</span>";
             } elseif ($action !== '') {
                 echo $action;
             } elseif ($url !== '') {
-                echo "<a class='sprint-chip sprint-chip-lg sprint-chip-info' href='" . htmlescape($url) . "'><i class='" . $icon . "' aria-hidden='true'></i> " . htmlescape($label) . "</a>";
+                echo "<a class='sprint-chip sprint-chip-lg{$nextClass}'{$nextAttr} href='" . htmlescape($url) . "'><i class='" . $icon . "' aria-hidden='true'></i> "
+                    . htmlescape($label) . $stateHtml . "</a>";
             } else {
-                echo "<span class='sprint-chip sprint-chip-lg'><i class='" . $icon . "' aria-hidden='true'></i> " . htmlescape($label) . "</span>";
+                echo "<span class='sprint-chip sprint-chip-lg{$nextClass}'{$nextAttr}><i class='" . $icon . "' aria-hidden='true'></i> " . htmlescape($label) . $stateHtml . "</span>";
             }
             echo "</li>";
         }
@@ -270,36 +297,64 @@ class SprintDashboard extends CommonGLPI
     }
 
     /**
-     * "My work" strip on the global view: the user's own open, blocked and
-     * waiting-on-you work, with a one-click switch to the personal view.
+     * "Today", right under the view toggle: what waits on the user, what is
+     * blocked, the next stand-up and the one action that fits the sprint
+     * phase. Every count is a button to the list behind it.
      */
-    private static function renderMyWork(int $sprintId, int $userId, array $personalStats, int $waitingOnMe): void
+    private static function renderToday(Sprint $sprint, array $personalStats, array $globalStats, int $waitingOnMe): void
     {
-        $isMember = countElementsInTable(SprintMember::getTable(), [
-            'plugin_sprint_sprints_id' => $sprintId,
-            'users_id'                 => $userId,
-        ]) > 0;
-        if (!$isMember && $personalStats['total_items'] === 0 && $waitingOnMe === 0) {
+        $sprintId = (int)$sprint->getID();
+        $status   = (string)($sprint->fields['status'] ?? '');
+        if (!in_array($status, [Sprint::STATUS_PLANNED, Sprint::STATUS_ACTIVE], true)) {
             return;
         }
-        $open = max(0, $personalStats['total_items'] - $personalStats['done_items']);
-
-        echo "<div class='sprint-my-work'>";
-        echo "<strong class='sprint-my-work-title'><i class='fas fa-user-check me-1' aria-hidden='true'></i>" . __s('My work', 'sprint') . "</strong>";
-        echo "<span class='sprint-my-work-facts'>";
-        echo "<span class='sprint-chip'>" . htmlescape(sprintf(_n('%d open item', '%d open items', $open, 'sprint'), $open)) . "</span>";
-        if ($personalStats['blocked_items'] > 0) {
-            echo "<span class='sprint-chip sprint-chip-danger'>" . htmlescape(sprintf(__('%d blocked', 'sprint'), $personalStats['blocked_items'])) . "</span>";
-        }
+        $open  = max(0, $personalStats['total_items'] - $personalStats['done_items']);
+        $chip  = static function (string $class, string $view, string $key, string $icon, string $label): string {
+            return "<button type='button' class='sprint-chip sprint-chip-lg {$class}' onclick='sprintTodayGo(\"{$view}\", \"{$key}\")'>"
+                . "<i class='{$icon}' aria-hidden='true'></i> " . htmlescape($label) . "</button>";
+        };
+        $facts = '';
         if ($waitingOnMe > 0) {
-            echo "<span class='sprint-chip sprint-chip-dependency'>" . htmlescape(sprintf(
+            $facts .= $chip('sprint-chip-dependency', 'personal', 'dash-dependencies-', 'fas fa-link', sprintf(
                 _n('%d dependency waiting on you', '%d dependencies waiting on you', $waitingOnMe, 'sprint'),
                 $waitingOnMe
-            )) . "</span>";
+            ));
         }
-        echo "</span>";
-        echo "<button type='button' class='btn btn-sm btn-outline-secondary ms-auto' onclick='sprintToggleView(\"personal\")'>"
-            . "<i class='fas fa-user me-1' aria-hidden='true'></i>" . __s('Show my work', 'sprint') . "</button>";
+        if ($globalStats['blocked_items'] > 0) {
+            $facts .= $chip('sprint-chip-danger', 'global', 'dash-atrisk-', 'fas fa-hand-paper',
+                sprintf(__('%d blocked', 'sprint'), $globalStats['blocked_items']));
+        }
+        if ($open > 0) {
+            $facts .= $chip('', 'personal', 'dash-items-', 'fas fa-user-check',
+                sprintf(_n('%d open item for you', '%d open items for you', $open, 'sprint'), $open));
+        }
+        if ($facts === '') {
+            $facts = "<span class='sprint-chip sprint-chip-lg sprint-chip-success'><i class='fas fa-circle-check' aria-hidden='true'></i> "
+                . __s('Nothing is waiting on you', 'sprint') . "</span>";
+        }
+
+        // The stand-up: today's as the action of a running sprint, otherwise
+        // when the next one is.
+        $action = $status === Sprint::STATUS_ACTIVE ? SprintMeeting::startStandupButton($sprintId) : '';
+        $now    = (string)($_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s'));
+        if (SprintMeeting::canView()) {
+            foreach ((new SprintMeeting())->find([
+                'plugin_sprint_sprints_id' => $sprintId,
+                'meeting_type'             => SprintMeeting::TYPE_STANDUP,
+                'date_meeting'             => ['>', $now],
+            ], ['date_meeting ASC'], 1) as $row) {
+                $facts .= "<a class='sprint-chip sprint-chip-lg sprint-chip-info' href='" . SprintMeeting::getFormURLWithID((int)$row['id']) . "'>"
+                    . "<i class='fas fa-coffee' aria-hidden='true'></i> "
+                    . htmlescape(sprintf(__('Next stand-up: %s', 'sprint'), Html::convDateTime($row['date_meeting']))) . "</a>";
+            }
+        }
+
+        echo "<div class='sprint-today'>";
+        echo "<strong><i class='fas fa-sun me-1' aria-hidden='true'></i>" . __s('Today', 'sprint') . "</strong>";
+        echo "<span class='sprint-today-facts'>{$facts}</span>";
+        if ($action !== '') {
+            echo "<span class='sprint-today-action'>{$action}</span>";
+        }
         echo "</div>";
     }
 
@@ -400,7 +455,7 @@ class SprintDashboard extends CommonGLPI
         // === Key figures (about four), the rest on demand ===
         $key = [
             ['label' => __('Progress weighted by capacity', 'sprint'), 'value' => $weightedPct . '%', 'icon' => 'fas fa-weight-hanging', 'accent' => '#0d6efd'],
-            ['label' => __('Items done', 'sprint'), 'value' => $stats['done_items'] . '/' . $stats['total_items'] . ' (' . $itemsPct . '%)', 'icon' => 'fas fa-check-circle', 'accent' => '#198754'],
+            ['label' => __('In Progress', 'sprint'),  'value' => (string)$stats['in_progress'],     'icon' => 'fas fa-circle-notch', 'accent' => '#0d6efd'],
             ['label' => __('Story points delivered', 'sprint'), 'value' => $stats['done_points'] . '/' . $stats['total_points'], 'icon' => 'fas fa-star', 'accent' => '#d68a00'],
             ['label' => __('Blocked', 'sprint'), 'value' => (string)$stats['blocked_items'], 'icon' => 'fas fa-hand-paper', 'accent' => '#dc3545'],
         ];
@@ -408,7 +463,6 @@ class SprintDashboard extends CommonGLPI
             ['label' => __('Total Items', 'sprint'),  'value' => (string)$stats['total_items'],     'icon' => 'fas fa-list-ul',      'accent' => '#6c757d'],
             ['label' => __('To Do', 'sprint'),        'value' => (string)$stats['todo_items'],      'icon' => 'fas fa-circle',       'accent' => '#6c757d'],
             ['label' => __('Scheduled', 'sprint'),    'value' => (string)$stats['scheduled_items'], 'icon' => 'fas fa-calendar-check', 'accent' => '#087990'],
-            ['label' => __('In Progress', 'sprint'),  'value' => (string)$stats['in_progress'],     'icon' => 'fas fa-circle-notch', 'accent' => '#0d6efd'],
             ['label' => __('In Review', 'sprint'),    'value' => (string)$stats['review_items'],    'icon' => 'fas fa-search',       'accent' => '#6f42c1'],
             ['label' => __('Dependency', 'sprint'),   'value' => (string)$stats['dependency_items'],'icon' => 'fas fa-link',         'accent' => '#20c997'],
         ];
@@ -908,6 +962,7 @@ class SprintDashboard extends CommonGLPI
             echo "<td class='sprint-cell-name'><i class='fas fa-bolt me-1 sprint-tone-fastlane' aria-hidden='true'></i>"
                 . "<a href='" . SprintItem::getFormURLWithID($itemId) . "'>" .
                 htmlescape($row['name']) . "</a>"
+                . SprintItem::renderParentProjectSuffix((string)($row['itemtype'] ?? ''), (int)($row['items_id'] ?? 0))
                 . SprintCategory::renderPill((int)($row['plugin_sprint_sprintcategories_id'] ?? 0))
                 . SprintItem::renderTagPills($rowTags) . SprintItem::renderDependencyBadge($rowDeps) . "</td>";
             echo "<td>{$linkedDisplay}</td>";
@@ -1073,7 +1128,8 @@ class SprintDashboard extends CommonGLPI
             echo "<tr class='tab_bg_1'>";
             echo "<td><a href='" . SprintItem::getFormURLWithID($itemId) . "'>" .
                 "<i class='fas fa-link me-1 sprint-tone-dependency' aria-hidden='true'></i>" .
-                htmlescape($row['name']) . "</a></td>";
+                htmlescape($row['name']) . "</a>"
+                . SprintItem::renderParentProjectSuffix((string)($row['itemtype'] ?? ''), (int)($row['items_id'] ?? 0)) . "</td>";
             echo "<td>{$ownerName}</td>";
             echo "<td class='sprint-cell-status'>" . self::statusPill((string)$row['status'], (string)$statusLabel) . "</td>";
             echo "<td>" . (count($helperLines) > 0 ? implode('<br>', $helperLines) :
@@ -1422,38 +1478,41 @@ class SprintDashboard extends CommonGLPI
         $bars      = [];
         $sum       = 0;
         $sumCount  = 0;
-        $flMember  = new SprintFastlaneMember();
-        foreach ($completed as $sp) {
-            $sid  = (int)$sp['id'];
-            $rows = (new SprintItem())->find([
-                'plugin_sprint_sprints_id' => $sid,
-                'status'                   => SprintItem::STATUS_DONE,
-            ]);
-            $pts = 0;
-            foreach ($rows as $r) { $pts += (int)($r['story_points'] ?? 0); }
-
-            $flItems = (new SprintItem())->find([
-                'plugin_sprint_sprints_id' => $sid,
-                'is_fastlane'              => 1,
-            ]);
-            $flDone = 0;
-            $flIds  = [];
-            foreach ($flItems as $fr) {
-                $flIds[] = (int)$fr['id'];
-                if (($fr['status'] ?? '') === SprintItem::STATUS_DONE) { $flDone++; }
+        // Two queries for the whole window instead of four per sprint.
+        global $DB;
+        $windowIds = array_map(static fn($sp) => (int)$sp['id'], $completed);
+        $stats     = array_fill_keys($windowIds, ['pts' => 0, 'fl' => 0, 'adhoc' => 0, 'cap' => 0.0]);
+        $flSprint  = [];   // fastlane item id => sprint id
+        foreach ($DB->request([
+            'SELECT' => ['id', 'plugin_sprint_sprints_id', 'status', 'story_points', 'is_fastlane', 'is_adhoc'],
+            'FROM'   => SprintItem::getTable(),
+            'WHERE'  => ['plugin_sprint_sprints_id' => $windowIds],
+        ]) as $r) {
+            $sid    = (int)$r['plugin_sprint_sprints_id'];
+            $isDone = ($r['status'] ?? '') === SprintItem::STATUS_DONE;
+            if ($isDone) { $stats[$sid]['pts'] += (int)($r['story_points'] ?? 0); }
+            if ((int)$r['is_fastlane'] === 1) {
+                $flSprint[(int)$r['id']] = $sid;
+                if ($isDone) { $stats[$sid]['fl']++; }
             }
-            $flCap = 0.0;
-            if (!empty($flIds)) {
-                foreach ($flMember->find(['plugin_sprint_sprintitems_id' => $flIds]) as $a) {
-                    $flCap += (float)($a['capacity'] ?? 0);
-                }
-            }
-
             // Adhoc = work injected after kick-off, regardless of status.
-            $adhoc = count((new SprintItem())->find([
-                'plugin_sprint_sprints_id' => $sid,
-                'is_adhoc'                 => 1,
-            ]));
+            if ((int)$r['is_adhoc'] === 1) { $stats[$sid]['adhoc']++; }
+        }
+        if ($flSprint) {
+            foreach ($DB->request([
+                'SELECT' => ['plugin_sprint_sprintitems_id', 'capacity'],
+                'FROM'   => SprintFastlaneMember::getTable(),
+                'WHERE'  => ['plugin_sprint_sprintitems_id' => array_keys($flSprint)],
+            ]) as $a) {
+                $stats[$flSprint[(int)$a['plugin_sprint_sprintitems_id']]]['cap'] += (float)($a['capacity'] ?? 0);
+            }
+        }
+        foreach ($completed as $sp) {
+            $sid    = (int)$sp['id'];
+            $pts    = $stats[$sid]['pts'];
+            $flDone = $stats[$sid]['fl'];
+            $flCap  = $stats[$sid]['cap'];
+            $adhoc  = $stats[$sid]['adhoc'];
 
             $bars[] = [
                 'label'   => (string)$sp['name'],
@@ -1744,6 +1803,141 @@ class SprintDashboard extends CommonGLPI
         return $out;
     }
 
+    /** Completed sprints the burndown compares against. */
+    private const BURNDOWN_HISTORY = 10;
+
+    /** Fewer sprints than this say nothing about a usual range. */
+    private const BURNDOWN_HISTORY_MIN = 3;
+
+    /**
+     * The burndown of the completed sprints that ended before this one, same
+     * entity, newest first: per sprint the share of its scope (0 to 1) that
+     * remained at the end of each of its days. Two queries for all of them.
+     *
+     * @return array<int,float[]> one curve per sprint
+     */
+    private static function burndownHistory(Sprint $sprint, int $limit = self::BURNDOWN_HISTORY): array
+    {
+        global $DB;
+
+        $start = (string)($sprint->fields['date_start'] ?? '');
+        if ($start === '') {
+            return [];
+        }
+        $criteria = [
+            'status'      => Sprint::STATUS_COMPLETED,
+            'entities_id' => (int)($sprint->fields['entities_id'] ?? 0),
+            'id'          => ['<>', (int)$sprint->getID()],
+            'date_end'    => ['<', $start],
+            'NOT'         => ['date_start' => null],
+        ] + getEntitiesRestrictCriteria(Sprint::getTable(), '', '', true);
+        // A few spare ones: a sprint without status history is skipped below.
+        $past = (new Sprint())->find($criteria, ['date_end DESC', 'id DESC'], $limit + 5);
+        if (!$past) {
+            return [];
+        }
+
+        $points = $statuses = $bySprint = [];
+        foreach ($DB->request([
+            'SELECT' => ['id', 'plugin_sprint_sprints_id', 'story_points', 'status'],
+            'FROM'   => SprintItem::getTable(),
+            'WHERE'  => ['plugin_sprint_sprints_id' => array_keys($past)],
+        ]) as $row) {
+            $id            = (int)$row['id'];
+            $points[$id]   = (int)($row['story_points'] ?? 0);
+            $statuses[$id] = (string)($row['status'] ?? '');
+            $bySprint[(int)$row['plugin_sprint_sprints_id']][] = $id;
+        }
+
+        // End-of-day stamps per sprint, then one pass over the log for all.
+        $stampsBySprint = $allStamps = [];
+        foreach ($past as $sid => $row) {
+            try {
+                $from = new \DateTimeImmutable(substr((string)$row['date_start'], 0, 10));
+                $to   = new \DateTimeImmutable(substr((string)$row['date_end'], 0, 10));
+            } catch (\Exception $e) {
+                continue;
+            }
+            for ($day = $from, $guard = 0; $day <= $to && $guard < 120; $day = $day->modify('+1 day'), $guard++) {
+                $stamp = $day->format('Y-m-d') . ' 23:59:59';
+                $stampsBySprint[$sid][] = $stamp;
+                $allStamps[$stamp]      = true;
+            }
+        }
+        $timeline = SprintAudit::getItemStatusTimeline(array_keys($points), array_keys($allStamps), $statuses);
+
+        $all        = SprintItem::getAllStatuses();
+        $doneTokens = [SprintItem::STATUS_DONE, (string)($all[SprintItem::STATUS_DONE] ?? '')];
+        $curves     = [];
+        foreach ($stampsBySprint as $sid => $stamps) {
+            $ids   = $bySprint[$sid] ?? [];
+            $scope = 0;
+            foreach ($ids as $id) {
+                $scope += $points[$id];
+            }
+            if ($scope <= 0 || count($stamps) < 2) {
+                continue;
+            }
+            $curve = [];
+            foreach ($stamps as $stamp) {
+                $remaining = 0;
+                foreach ($ids as $id) {
+                    if (!in_array((string)($timeline[$stamp][$id] ?? $statuses[$id]), $doneTokens, true)) {
+                        $remaining += $points[$id];
+                    }
+                }
+                $curve[] = $remaining / $scope;
+            }
+            // Nothing left on the first day means the status history is
+            // missing (imported or pruned), not a sprint done in a day.
+            if ($curve[0] <= 0.0) {
+                continue;
+            }
+            $curves[] = $curve;
+            if (count($curves) >= $limit) {
+                break;
+            }
+        }
+        return $curves;
+    }
+
+    /**
+     * The usual range of earlier burndowns on a sprint of $nDays days: per
+     * day the average share of scope that remained, and that average plus and
+     * minus one standard deviation, kept between 0 and 1. A sprint of another
+     * length is stretched to fit. Null below BURNDOWN_HISTORY_MIN sprints.
+     *
+     * @param array<int,float[]> $curves result of burndownHistory()
+     * @return array{count:int,mean:float[],low:float[],high:float[]}|null
+     */
+    public static function burndownBand(array $curves, int $nDays): ?array
+    {
+        $count = count($curves);
+        if ($count < self::BURNDOWN_HISTORY_MIN || $nDays < 2) {
+            return null;
+        }
+        $band = ['count' => $count, 'mean' => [], 'low' => [], 'high' => []];
+        for ($i = 0; $i < $nDays; $i++) {
+            $values = [];
+            foreach ($curves as $curve) {
+                $pos  = ($i / ($nDays - 1)) * (count($curve) - 1);
+                $lo   = (int)floor($pos);
+                $hi   = min($lo + 1, count($curve) - 1);
+                $values[] = $curve[$lo] + ($curve[$hi] - $curve[$lo]) * ($pos - $lo);
+            }
+            $mean = array_sum($values) / $count;
+            $var  = 0.0;
+            foreach ($values as $v) {
+                $var += ($v - $mean) ** 2;
+            }
+            $sd = sqrt($var / $count);
+            $band['mean'][$i] = $mean;
+            $band['low'][$i]  = max(0.0, $mean - $sd);
+            $band['high'][$i] = min(1.0, $mean + $sd);
+        }
+        return $band;
+    }
+
     /**
      * Burndown chart body without the collapsible wrapper, so the export can reuse it. See {@see showBurndownChart()}.
      */
@@ -1882,6 +2076,28 @@ class SprintDashboard extends CommonGLPI
             if ($v !== null) { $lastIdx = $i; }
         }
 
+        // Where earlier sprints stood on the same day, in points of this scope.
+        $band = self::burndownBand(self::burndownHistory($sprint), $nDays);
+        $rangeLow = $rangeHigh = $rangeMean = [];
+        if ($band !== null) {
+            for ($i = 0; $i < $nDays; $i++) {
+                $rangeLow[$i]  = $band['low'][$i] * $scope;
+                $rangeHigh[$i] = $band['high'][$i] * $scope;
+                $rangeMean[$i] = $band['mean'][$i] * $scope;
+            }
+        }
+        // More left than usual is behind, less is ahead. Half a point of slack.
+        $rangeVerdict = '';
+        if ($band !== null && $lastIdx !== null && $today >= $start) {
+            if ($actual[$lastIdx] > $rangeHigh[$lastIdx] + 0.5) {
+                $rangeVerdict = 'behind';
+            } elseif ($actual[$lastIdx] < $rangeLow[$lastIdx] - 0.5) {
+                $rangeVerdict = 'ahead';
+            } else {
+                $rangeVerdict = 'within';
+            }
+        }
+
         // Items in review normally close at the next stand-up; show where the line lands then.
         $reviewPts = 0;
         foreach ($itemIds as $id) {
@@ -1917,6 +2133,14 @@ class SprintDashboard extends CommonGLPI
         $lBlocked    = __('Blocked share', 'sprint');
         $lIdeal      = __('Ideal', 'sprint');
         $lProjection = __('Projected after review', 'sprint');
+        $cRange      = SprintChart::seriesColor(3);
+        $lRange      = __('Usual range', 'sprint');
+        $lRangeAvg   = __('Average of previous sprints', 'sprint');
+        $rangeLabels = [
+            'within' => ['sprint-chip-success', __('Within the usual range', 'sprint')],
+            'behind' => ['sprint-chip-warning', __('Behind the usual range', 'sprint')],
+            'ahead'  => ['sprint-chip-info', __('Ahead of the usual range', 'sprint')],
+        ];
 
         $todayIdx = ($today >= $start && $today <= $end) ? (int)$start->diff($today)->days : null;
         if ($todayIdx !== null && $todayIdx >= $nDays) {
@@ -1946,6 +2170,17 @@ class SprintDashboard extends CommonGLPI
         echo "<div class='sprint-card-hint'>"
             . htmlescape(__('Remaining story points against the ideal line. The ideal line only falls on working days, weekends are shaded.', 'sprint'))
             . "</div>";
+        if ($band !== null) {
+            echo "<div class='sprint-card-hint'>"
+                . htmlescape(sprintf(
+                    __('The band shows where the last %d completed sprints stood on the same day, scaled to this scope: their average plus and minus one standard deviation.', 'sprint'),
+                    $band['count']
+                ))
+                . "</div>";
+        }
+        if ($rangeVerdict !== '') {
+            $aria .= ' ' . $rangeLabels[$rangeVerdict][1] . '.';
+        }
         echo "<div class='sprint-chart-box'>";
         echo SprintChart::svgOpen($aria, $w, $h);
         echo self::weekendBands($days, $xAt, $xStep, $padL, $x1, $padT, $yB);
@@ -1960,6 +2195,23 @@ class SprintDashboard extends CommonGLPI
             echo "<line class='sprint-chart-today' x1='" . $num($tx) . "' y1='" . ($padT - 4) . "' x2='" . $num($tx) . "' y2='" . $num($yB) . "'/>";
             echo "<text class='sprint-chart-value' x='" . $num(min(max($tx, $padL + 18), $x1 - 18)) . "' y='" . ($padT - 9)
                 . "' text-anchor='middle'>" . htmlescape(__('Today', 'sprint')) . "</text>";
+        }
+
+        // Usual range of earlier sprints: a quiet band behind everything
+        // that is about this sprint, with its average as a dotted line.
+        if ($band !== null) {
+            $upper = $lower = $meanPts = [];
+            for ($i = 0; $i < $nDays; $i++) {
+                $x         = $num($xAt($i));
+                $upper[]   = $x . ',' . $num($yAt($rangeHigh[$i]));
+                $lower[]   = $x . ',' . $num($yAt($rangeLow[$i]));
+                $meanPts[] = $x . ',' . $num($yAt($rangeMean[$i]));
+            }
+            $color = htmlescape($cRange);
+            echo "<g class='sprint-chart-series' data-series='range'>";
+            echo "<polygon class='sprint-chart-band' points='" . implode(' ', array_merge($upper, array_reverse($lower))) . "' fill='{$color}'/>";
+            echo "<polyline class='sprint-chart-line sprint-chart-line-avg' points='" . implode(' ', $meanPts) . "' stroke='{$color}'/>";
+            echo "</g>";
         }
 
         // Ideal line: a reference, so it dashes.
@@ -2051,6 +2303,10 @@ class SprintDashboard extends CommonGLPI
                 }
             }
             $rows[] = [$lIdeal, number_format($ideal[$i], 1), $cIdeal];
+            if ($band !== null) {
+                $rows[] = [$lRange, sprintf(__('%1$d to %2$d points', 'sprint'), (int)round($rangeLow[$i]), (int)round($rangeHigh[$i])), $cRange];
+                $rows[] = [$lRangeAvg, number_format($rangeMean[$i], 1), $cRange];
+            }
             if ($hasProjection && $i === $lastIdx) {
                 $rows[] = [$lProjection, sprintf(__('%d points', 'sprint'), (int)max((float)$actual[$lastIdx] - $reviewPts, 0)), $cProjection];
             }
@@ -2073,12 +2329,24 @@ class SprintDashboard extends CommonGLPI
             $legend[] = ['label' => $lBlocked, 'color' => $cBlocked, 'mark' => 'bar', 'key' => 'blocked'];
         }
         $legend[] = ['label' => $lIdeal, 'color' => $cIdeal, 'mark' => 'ref', 'key' => 'ideal'];
+        if ($band !== null) {
+            $legend[] = [
+                'label' => sprintf(__('Usual range (last %d sprints)', 'sprint'), $band['count']),
+                'color' => $cRange,
+                'mark'  => 'bar',
+                'key'   => 'range',
+            ];
+        }
         if ($hasProjection) {
             $legend[] = ['label' => $lProjection, 'color' => $cProjection, 'mark' => 'ref', 'key' => 'projection'];
         }
         echo "<div class='sprint-chart-foot'>";
         echo SprintChart::legend($legend, true);
-        echo "<span class='text-muted sprint-small'>" . htmlescape(sprintf(__('Scope: %d points', 'sprint'), $scope))
+        echo "<span class='text-muted sprint-small'>"
+            . ($rangeVerdict !== ''
+                ? "<span class='sprint-chip " . $rangeLabels[$rangeVerdict][0] . " me-2'>" . htmlescape($rangeLabels[$rangeVerdict][1]) . "</span>"
+                : '')
+            . htmlescape(sprintf(__('Scope: %d points', 'sprint'), $scope))
             . ($projTitle !== '' ? ' · ' . htmlescape($projTitle) : '') . "</span>";
         echo "</div>";
 
@@ -2089,7 +2357,9 @@ class SprintDashboard extends CommonGLPI
         echo "<thead><tr><th scope='col'>" . htmlescape(__('Date')) . "</th>"
             . "<th scope='col' class='text-end'>" . htmlescape($lRemaining) . "</th>"
             . "<th scope='col' class='text-end'>" . htmlescape(__('Blocked', 'sprint')) . "</th>"
-            . "<th scope='col' class='text-end'>" . htmlescape($lIdeal) . "</th></tr></thead><tbody>";
+            . "<th scope='col' class='text-end'>" . htmlescape($lIdeal) . "</th>"
+            . ($band !== null ? "<th scope='col' class='text-end'>" . htmlescape($lRange) . "</th>" : '')
+            . "</tr></thead><tbody>";
         foreach ($days as $i => $day) {
             $dash = "<span class='text-muted'>—</span>";
             echo "<tr" . (self::isWeekend($day) ? " class='text-muted'" : '') . "><th scope='row' class='fw-normal'>"
@@ -2098,7 +2368,11 @@ class SprintDashboard extends CommonGLPI
                 . "</th>";
             echo "<td class='text-end'>" . ($actual[$i] === null ? $dash : (int)$actual[$i]) . "</td>";
             echo "<td class='text-end'>" . ($blocked[$i] === null ? $dash : (int)$blocked[$i]) . "</td>";
-            echo "<td class='text-end'>" . htmlescape(number_format($ideal[$i], 1)) . "</td></tr>";
+            echo "<td class='text-end'>" . htmlescape(number_format($ideal[$i], 1)) . "</td>";
+            if ($band !== null) {
+                echo "<td class='text-end'>" . htmlescape(sprintf(__('%1$d to %2$d points', 'sprint'), (int)round($rangeLow[$i]), (int)round($rangeHigh[$i]))) . "</td>";
+            }
+            echo "</tr>";
         }
         echo "</tbody></table></div></details>";
         echo "</div>"; // [data-chart-scope]

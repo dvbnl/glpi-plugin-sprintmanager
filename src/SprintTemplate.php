@@ -325,6 +325,23 @@ class SprintTemplate extends CommonDBTM
     /**
      * Copy a template's members, items and meetings onto a newly created sprint.
      */
+    /**
+     * A template the current session may pick for a new sprint: it exists, is
+     * active and sits in an entity the session has access to. One rule for
+     * the form's pre-selection and for the posted id in Sprint::post_addItem().
+     */
+    public static function isSelectable(int $templateId): bool
+    {
+        $template = new self();
+        return $templateId > 0
+            && $template->getFromDB($templateId)
+            && (int)($template->fields['is_active'] ?? 0) === 1
+            && \Session::haveAccessToEntity(
+                (int)($template->fields['entities_id'] ?? 0),
+                (bool)($template->fields['is_recursive'] ?? false)
+            );
+    }
+
     public static function applyToSprint(int $templateId, int $sprintId): void
     {
         $template = new self();

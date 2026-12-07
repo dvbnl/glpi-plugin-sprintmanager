@@ -1,5 +1,6 @@
 {# Sprint items tables (Fastlane + Regular): included directly for
-   kickoff/standup and inside the review rail's walkthrough phase.
+   kickoff/standup and inside the review rail's walkthrough phase. The rail
+   also imports the macros for its own lists (items still in progress, wrap up).
 
    Both tables are built from the three macros below. Macros do not see the
    including template's context, so everything they need is passed in. #}
@@ -84,6 +85,10 @@
                 {% set owner_name = member_options[si.users_id] is defined ? member_options[si.users_id] : '' %}
                 {% set status_label = item_statuses[si.status] is defined ? item_statuses[si.status] : si.status %}
                 {% set targets = move_target_sprints|default({}) %}
+                {# Sprints this item was already carried over to (chips on the
+                   name, and those targets switched off in the more menu). #}
+                {% set carried = si.carried_to|default([]) %}
+                {% set carried_ids = carried|map(c => c.sprint_id) %}
                 {% set itype = si.itemtype|default('') %}
                 {% set type_meta = {
                     'Ticket':      {'icon': 'fa-ticket-alt',         'tone': 'ticket',  'label': __('Ticket')},
@@ -131,6 +136,11 @@
                         {% if si.is_adhoc %}<span class="sprint-adhoc-badge" title="{{ __('Added to the sprint after kick-off', 'sprint') }}"><i class="fas fa-plus-circle" aria-hidden="true"></i> {{ __('Adhoc', 'sprint') }}</span>{% endif %}
                         {{ si.category_pill_html|default('')|raw }}
                         {{ si.tags_pills_html|default('')|raw }}
+                        {% for c in carried %}
+                        <span class="sprint-chip {{ c.backlog ? 'sprint-chip-info' : 'sprint-chip-success' }} sprint-carried-chip ms-1"
+                              data-sprint-id="{{ c.sprint_id }}"
+                              title="{{ (c.backlog ? __('Carried over to the backlog, proposed for %s. Waiting for the Scrum Master to assign it.', 'sprint') : __('Carried over to %s', 'sprint'))|format(c.name) }}">{% if c.backlog %}<i class="fas fa-inbox" aria-hidden="true"></i>{% endif %}→ {{ c.name }}</span>
+                        {% endfor %}
                         {# Narrow screens: the two folded columns repeat here.
                            Same classes as the cells, so the shared dialogs
                            keep both copies in sync. #}
@@ -231,7 +241,8 @@
                                 <li><h6 class="dropdown-header">{{ __('Carry over to sprint', 'sprint') }}</h6></li>
                                 {% for target_id, target_label in targets %}
                                 <li>
-                                    <a href="#" class="dropdown-item sprint-carry-over-btn"
+                                    <a href="#" class="dropdown-item sprint-carry-over-btn{{ target_id in carried_ids ? ' disabled' : '' }}"
+                                       {% if target_id in carried_ids %}aria-disabled="true" tabindex="-1"{% endif %}
                                        data-item-id="{{ si.id }}"
                                        data-sprint-id="{{ target_id }}"
                                        data-sprint-label="{{ target_label }}">

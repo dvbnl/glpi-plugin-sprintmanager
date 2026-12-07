@@ -4,8 +4,9 @@
  * Soft close: 'resolve' sets is_resolved=1 (frees capacity, keeps row),
  * 'reopen' reverts, 'purge' hard-deletes.
  *
- * No Session::checkCSRF() here — CommonDBTM add/update/delete validates the
- * token; calling it again would consume it and 403 the real check.
+ * No Session::checkCSRF() here: GLPI core already validates the token of
+ * every POST (inc/includes.php on GLPI 10, the kernel's CheckCsrfListener on
+ * GLPI 11), and a second check would find it spent and answer 403.
  */
 
 if (!defined('GLPI_ROOT')) {

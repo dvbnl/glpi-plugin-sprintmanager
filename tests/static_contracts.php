@@ -83,8 +83,13 @@ if (!str_contains($customer, "return self::canViewCredits() ? self::loadOverride
     exit(1);
 }
 $backlog = file_get_contents($root . '/src/Backlog.php');
-if (!str_contains($backlog, 'SprintCustomer::agreementFor($cid, $sid)')
-    || !str_contains($backlog, 'SprintCustomer::standingAgreementFor($cid, $sid)')
+// The credits matrix lives on the Credits page (SprintCreditPlan), gated on
+// the credits right, and no longer in the backlog.
+$creditPlan = file_get_contents($root . '/src/SprintCreditPlan.php');
+if (!str_contains($creditPlan, 'SprintCustomer::agreementFor($cid, $sid)')
+    || !str_contains($creditPlan, 'SprintCustomer::standingAgreementFor($cid, $sid)')
+    || !str_contains(file_get_contents($root . '/ajax/creditplan.php'), 'SprintCustomer::canViewCredits()')
+    || str_contains($backlog, 'renderCreditMatrixFragment')
     || !str_contains($backlog, 'sprint-be-customer-legacy')) {
     fwrite(STDERR, "The credits matrix must use the effective per-sprint agreement and keep inactive customers in quick-edit\n");
     exit(1);
@@ -155,8 +160,8 @@ foreach ([
     }
 }
 
-if (!str_contains($setup, "PLUGIN_SPRINT_VERSION', '1.3.3")) {
-    fwrite(STDERR, "Version was not advanced to 1.3.3\n");
+if (!str_contains($setup, "PLUGIN_SPRINT_VERSION', '1.3.5")) {
+    fwrite(STDERR, "Version was not advanced to 1.3.5\n");
     exit(1);
 }
 $endpoint = file_get_contents($root . '/front/sprintagility.form.php');
@@ -594,7 +599,8 @@ if (!str_contains(file_get_contents($root . '/front/backlog.form.php'), "was del
     exit(1);
 }
 $si = file_get_contents($root . '/src/SprintItem.php');
-if (substr_count($si, 'plugin_sprint_html($name)') < 2 || !str_contains($si, "esc(r.label) + (r.change ? ': ' + esc(r.change)")) {
+// One carry-over message since 1.3.5 (the request branch is gone).
+if (substr_count($si, 'plugin_sprint_html($name)') < 1 || !str_contains($si, "esc(r.label) + (r.change ? ': ' + esc(r.change)")) {
     fwrite(STDERR, "Carry-over messages and request toasts must escape sprint names\n");
     exit(1);
 }
@@ -611,6 +617,124 @@ if (!preg_match("/\['status' => \[self::STATUS_PLANNED, self::STATUS_ACTIVE\]\]\
 }
 if (!preg_match("/'entities_id' => \(int\)\(\\\$sprint->fields\['entities_id'\] \?\? 0\),\s*\] \+ getEntitiesRestrictCriteria\(Sprint::getTable\(\)/", file_get_contents($root . '/src/SprintDashboard.php'))) {
     fwrite(STDERR, "Velocity window must stay within the sprint's entity\n");
+    exit(1);
+}
+// Backlog board: the board and the export share one data model, dropping a
+// card only proposes a sprint (the assignment keeps its own guarded flow),
+// and the export checks the item right and neutralizes formula cells.
+$board  = file_get_contents($root . '/src/BacklogBoard.php');
+$export = file_get_contents($root . '/src/BacklogExport.php');
+if (preg_match('/\b(alert|confirm|prompt)\(/', preg_replace('#//[^\n]*|\*[^\n]*#', '', $board))
+    || str_contains($board, 'assigntosprint.php')
+    || !str_contains($board, 'proposed_sprints_id: colId')
+    || !str_contains($board, 'getEntitiesRestrictCriteria(Sprint::getTable()')) {
+    fwrite(STDERR, "The backlog board must propose (not assign) on drop, stay entity-restricted and use no browser dialogs\n");
+    exit(1);
+}
+if (substr_count($export, "BacklogBoard::collect('project', true)") < 2 || substr_count($export, 'fputcsv(') !== 1
+    || !str_contains($export, "[SprintExport::class, 'csvCell']")
+    || !str_contains(file_get_contents($root . '/front/backlog.export.php'), "Session::checkRight('plugin_sprint_item', READ)")
+    || !str_contains(file_get_contents($root . '/ajax/backlogboard.php'), "Session::checkRight('plugin_sprint_item', READ)")) {
+    fwrite(STDERR, "The backlog export must read BacklogBoard::collect(), check the item right and write CSV through csvCell\n");
+    exit(1);
+}
+if (!str_contains($backlog, "closest('tr.sprint-backlog-row, .sprint-backlog-card')")
+    || !str_contains(file_get_contents($root . '/ajax/userpref.php'), 'Backlog::VIEWS')) {
+    fwrite(STDERR, "The backlog edit dialog must open from a board card, and the board view must be a saved preference\n");
+    exit(1);
+}
+// Backlog board batch edits: one guarded endpoint that goes through
+// SprintItem::update() per item, never assigns, and the board has no
+// browser dialogs. The group choice is a saved preference.
+$batch = file_get_contents($root . '/ajax/backlogbatch.php');
+if (!str_contains($batch, 'Session::checkCSRF($_POST)')
+    || !str_contains($batch, "Session::checkRight('plugin_sprint_item', READ)")
+    || !str_contains($batch, '$item->hasEntityAccess()')
+    || !str_contains($batch, '$item->update($update)')
+    || !str_contains($batch, 'capacityJustificationGate(')
+    || str_contains($batch, 'plugin_sprint_sprints_id\'] =')
+    || !str_contains($board, 'C.batchUrl')
+    || !str_contains(file_get_contents($root . '/ajax/userpref.php'), 'UserPref::BACKLOG_GROUPS')) {
+    fwrite(STDERR, "Backlog batch edits must stay guarded per item and may only propose a sprint\n");
+    exit(1);
+}
+
+// 1.3.5: a carry-over lands on the backlog as a proposal, and the review
+// opens with the items that are neither done nor blocked.
+$si135 = file_get_contents($root . '/src/SprintItem.php');
+if (!str_contains($si135, "'plugin_sprint_sprints_id' => 0,\n                        'proposed_sprints_id'      => \$targetSprintId,")
+    || !str_contains($si135, "unset(\$input['carried_from_items_id']);")
+    || !str_contains(file_get_contents($root . '/hook.php'), 'AND bl.carried_from_items_id = 0')) {
+    fwrite(STDERR, "A carry-over must land on the backlog with the target sprint proposed and survive the duplicate cleanup\n");
+    exit(1);
+}
+$rail135 = file_get_contents($root . '/templates/meeting/rail.html.twig');
+if (!str_contains(file_get_contents($root . '/src/SprintMeeting.php'), "'key'         => 'open_items'")
+    || !str_contains($rail135, 'data-hide-statuses="done,blocked"')
+    || !str_contains($rail135, 'sprint-review-wrapup')
+    || !str_contains(file_get_contents($root . '/templates/sprintmeeting.form.html.twig'), 'function syncOpenLists()')) {
+    fwrite(STDERR, "The review must open with the items still in progress and keep the wrap up interactive\n");
+    exit(1);
+}
+// 1.3.5 (external review of 1.3.1): a posted template id is checked like the
+// picker, and the report logo only embeds real images outside config/var.
+$sprintSrc135 = file_get_contents($root . '/src/Sprint.php');
+$export135    = file_get_contents($root . '/src/SprintExport.php');
+if (!str_contains($sprintSrc135, "if (SprintTemplate::isSelectable(\$templateId)) {\n                SprintTemplate::applyToSprint(")
+    || !str_contains(file_get_contents($root . '/src/SprintTemplate.php'), 'public static function isSelectable(int $templateId): bool')) {
+    fwrite(STDERR, "A posted sprint template must pass SprintTemplate::isSelectable() before it is applied\n");
+    exit(1);
+}
+if (!str_contains($export135, "['GLPI_CONFIG_DIR', 'GLPI_VAR_DIR']")
+    || !str_contains($export135, 'getimagesizefromstring($bytes)')
+    || !str_contains($export135, 'if (!isset($mimes[$ext])) {')) {
+    fwrite(STDERR, "The report logo must only embed image files outside the GLPI config and var directories\n");
+    exit(1);
+}
+if (preg_match('#/sprintmanager-v[0-9.]+\.zip#', file_get_contents($root . '/sprint.xml'))) {
+    fwrite(STDERR, "sprint.xml download links must match the release asset names (vX.Y.Z-sprintmanager.zip)\n");
+    exit(1);
+}
+// 1.3.5: GLPI toasts render HTML, so names read back from data attributes
+// are escaped before they go into a board toast.
+$bb135 = file_get_contents($root . '/src/BacklogBoard.php');
+if (!str_contains($bb135, 'fmt(T.proposed, esc(name), esc(colName(colId)))')
+    || !str_contains($bb135, 'fmt(T.saved, esc(name))')
+    || preg_match('/notify\([^;]*fmt\(T\.\w+, name\b/', $bb135)) {
+    fwrite(STDERR, "Backlog board toasts must escape item and sprint names\n");
+    exit(1);
+}
+// 1.3.5 UX pass: the board plans ahead (planned sprints only), the card has
+// one action menu, the checklist tells planned from completed, and the daily
+// tabs come first.
+$bbUx  = file_get_contents($root . '/src/BacklogBoard.php');
+$dashUx = file_get_contents($root . '/src/SprintDashboard.php');
+$sprUx = file_get_contents($root . '/src/Sprint.php');
+if (!str_contains($bbUx, "\$withActive || (string)\$s['status'] === Sprint::STATUS_PLANNED")
+    || !str_contains($bbUx, 'isset($liveIds[$sid])')
+    || str_contains($bbUx, "__s('Move to…', 'sprint')")
+    || substr_count($bbUx, "class='btn btn-link btn-sm p-0 sprint-bb-card-tool'") !== 1
+    || !str_contains($bbUx, 'sprint-state-ready')) {
+    fwrite(STDERR, "The backlog board must show planned sprints only, with one card menu and a ready-to-assign state\n");
+    exit(1);
+}
+if (str_contains($dashUx, "(string)\$row['date_meeting'] <= \$now")
+    || !str_contains($dashUx, 'sprint-step-next')
+    || !str_contains($dashUx, "'?focus_sprint=' . \$id")
+    || !str_contains($dashUx, 'private static function renderToday(')
+    || str_contains($dashUx, 'renderMyWork')) {
+    fwrite(STDERR, "The dashboard must open with the today strip and a checklist that needs a completed kick-off\n");
+    exit(1);
+}
+if (strpos($sprUx, "SprintBoard', \$ong") > strpos($sprUx, "SprintMember', \$ong")
+    || strpos($sprUx, "SprintMeeting', \$ong") > strpos($sprUx, 'addDefaultFormTab($ong)')) {
+    fwrite(STDERR, "Daily sprint tabs must come before set-up and history\n");
+    exit(1);
+}
+// 1.3.5: the full task list of a project is only for users GLPI shows that
+// project to ("see my projects" is not "see all projects").
+if (!str_contains(file_get_contents($root . '/src/BacklogBoard.php'), '$seesAllProjects || ($probe->getFromDB((int)$p[\'id\']) && $probe->canViewItem())')) {
+    fwrite(STDERR, "The backlog board must check the project itself for users without READALL\n");
     exit(1);
 }
 echo "Static contracts OK\n";

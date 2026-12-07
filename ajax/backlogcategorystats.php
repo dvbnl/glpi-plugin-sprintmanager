@@ -18,12 +18,7 @@ Session::checkRight('plugin_sprint_item', READ);
 $horizon = max(1, min(26, (int)($_GET['horizon'] ?? 4)));
 $view    = (string)($_GET['view'] ?? 'categories');
 
-if ($view === 'credits') {
-    // Credit figures are gated on the credits right, not on the item right.
-    $html = GlpiPlugin\Sprint\SprintCustomer::canViewCredits()
-        ? GlpiPlugin\Sprint\Backlog::renderCreditMatrixFragment($horizon)
-        : GlpiPlugin\Sprint\Backlog::renderCategoryMatrixFragment($horizon);
-} elseif ($view === 'members') {
+if ($view === 'members') {
     $html = GlpiPlugin\Sprint\Backlog::renderMemberMatrixFragment($horizon);
 } else {
     $html = GlpiPlugin\Sprint\Backlog::renderCategoryMatrixFragment($horizon);

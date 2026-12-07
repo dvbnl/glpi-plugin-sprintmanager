@@ -791,14 +791,16 @@ HTML;
     {
         $ong = [];
 
+        // Daily work first: dashboard, board, items and meetings. Set-up and
+        // history follow (js/sprint.js marks those as secondary).
         $this->addStandardTab('GlpiPlugin\Sprint\SprintDashboard', $ong, $options);
-        $this->addDefaultFormTab($ong);
-        $this->addStandardTab('GlpiPlugin\Sprint\SprintMember', $ong, $options);
-        $this->addStandardTab('GlpiPlugin\Sprint\SprintItem', $ong, $options);
         $this->addStandardTab('GlpiPlugin\Sprint\SprintBoard', $ong, $options);
-        $this->addStandardTab('GlpiPlugin\Sprint\SprintFastlane', $ong, $options);
+        $this->addStandardTab('GlpiPlugin\Sprint\SprintItem', $ong, $options);
         $this->addStandardTab('GlpiPlugin\Sprint\SprintMeeting', $ong, $options);
+        $this->addStandardTab('GlpiPlugin\Sprint\SprintFastlane', $ong, $options);
         $this->addStandardTab('GlpiPlugin\Sprint\SprintRequest', $ong, $options);
+        $this->addStandardTab('GlpiPlugin\Sprint\SprintMember', $ong, $options);
+        $this->addDefaultFormTab($ong);
         $this->addStandardTab('GlpiPlugin\Sprint\SprintAgility', $ong, $options);
         $this->addStandardTab('GlpiPlugin\Sprint\SprintAudit', $ong, $options);
         $this->addStandardTab('Log', $ong, $options);
@@ -837,11 +839,8 @@ HTML;
         $preselectedTemplate = 0;
         $requestedTemplate   = (int)($options['plugin_sprint_sprinttemplates_id'] ?? $_GET['plugin_sprint_sprinttemplates_id'] ?? 0);
         if ($isNew && $requestedTemplate > 0) {
-            $tpl = new SprintTemplate();
-            if ($tpl->getFromDB($requestedTemplate)
-                && (int)($tpl->fields['is_active'] ?? 0) === 1
-                && Session::haveAccessToEntity((int)($tpl->fields['entities_id'] ?? 0), (bool)($tpl->fields['is_recursive'] ?? false))) {
-                $preselectedTemplate = (int)$tpl->getID();
+            if (SprintTemplate::isSelectable($requestedTemplate)) {
+                $preselectedTemplate = $requestedTemplate;
             }
         }
 
@@ -1178,6 +1177,9 @@ HTML;
     {
         parent::post_addItem();
 
+        // Read before the update() below: that replaces $this->input.
+        $templateId = (int)($this->input['plugin_sprint_sprinttemplates_id'] ?? 0);
+
         // Auto-calculate end date if not set.
         if (
             empty($this->fields['date_end'])
@@ -1193,9 +1195,18 @@ HTML;
         }
 
         // Apply template if selected.
-        $templateId = (int)($this->input['plugin_sprint_sprinttemplates_id'] ?? 0);
+        // The id is posted, so the picker's restriction is repeated here: only
+        // a template this session could have chosen is applied.
         if ($templateId > 0) {
-            SprintTemplate::applyToSprint($templateId, $this->getID());
+            if (SprintTemplate::isSelectable($templateId)) {
+                SprintTemplate::applyToSprint($templateId, $this->getID());
+            } else {
+                Session::addMessageAfterRedirect(
+                    __('The chosen template is not available here. The sprint was created without it.', 'sprint'),
+                    false,
+                    WARNING
+                );
+            }
         }
         SprintAgility::carryImprovementsToSprint($this);
 

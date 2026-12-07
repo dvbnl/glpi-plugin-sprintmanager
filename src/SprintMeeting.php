@@ -584,6 +584,14 @@ HTML;
         if ($meetingType === self::TYPE_REVIEW) {
             return [
                 [
+                    'key'         => 'open_items',
+                    'minutes'     => 5,
+                    'title'       => __('Items still in progress', 'sprint'),
+                    'description' => __('Start with what is neither done nor blocked. Decide per item: mark it done, update the status or carry it over.', 'sprint'),
+                    'blocks'      => ['open_items'],
+                    'has_notes'   => true,
+                ],
+                [
                     'key'         => 'opening',
                     'minutes'     => 5,
                     'title'       => __('Opening & sprint goal', 'sprint'),
@@ -627,7 +635,7 @@ HTML;
                     'key'         => 'wrapup',
                     'minutes'     => 5,
                     'title'       => __('Wrap up & next steps', 'sprint'),
-                    'description' => __('Summarise the key outcomes and confirm backlog changes. Then on to the retrospective.', 'sprint'),
+                    'description' => __('Summarise the key outcomes and confirm backlog changes. The list shows what is not done and where it was carried over to. Then on to the retrospective.', 'sprint'),
                     'blocks'      => ['carryover_summary'],
                     'has_notes'   => true,
                 ],
@@ -778,6 +786,11 @@ HTML;
             }
             $guided['done_by_owner']    = $doneByOwner;
             $guided['unfinished_items'] = $unfinished;
+            // First step: everything that is neither done nor blocked.
+            $guided['open_items'] = array_values(array_filter(
+                $unfinished,
+                static fn(array $si) => $si['status'] !== SprintItem::STATUS_BLOCKED
+            ));
         }
 
         if ($meetingType === self::TYPE_RETROSPECTIVE) {
@@ -885,6 +898,8 @@ HTML;
             $rowItemIds = array_map(fn($r) => (int)$r['id'], $allRows);
             $tagsByItem = SprintItem::getTagsForItems($rowItemIds);
             $depsByItem = SprintItemDependency::getOpenSummariesForItems($rowItemIds);
+            // Where unfinished work already went: "→ sprint" chips on the rows.
+            $carriedByItem = SprintItem::getCarriedTargets($allRows);
 
             // Highlight items newly blocked since the previous meeting.
             // Baseline = previous meeting's recorded snapshot; for meetings
@@ -1006,6 +1021,7 @@ HTML;
                     'epic_id'              => (int)($row['plugin_sprint_sprintepics_id'] ?? 0),
                     'deps_open'            => $rowDeps,
                     'deps_open_count'      => count($rowDeps),
+                    'carried_to'           => $carriedByItem[(int)$row['id']] ?? [],
                     'newly_blocked'        => $newlyBlocked,
                     'review_unclosed'      => $reviewUnclosed,
                 ];

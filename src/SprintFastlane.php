@@ -134,6 +134,7 @@ class SprintFastlane extends CommonGLPI
             echo "<tr class='tab_bg_1 sprint-row' " . SprintItem::buildItemDataAttrs($row, $rowTags) . ">";
             echo "<td class='sprint-cell-name'><a href='" . SprintItem::getFormURLWithID($itemId) . "'>" .
                 htmlescape($row['name']) . "</a>"
+                . SprintItem::renderParentProjectSuffix((string)($row['itemtype'] ?? ''), (int)($row['items_id'] ?? 0))
                 . SprintCategory::renderPill((int)($row['plugin_sprint_sprintcategories_id'] ?? 0))
                 . SprintItem::renderTagPills($rowTags) . SprintItem::renderDependencyBadge($rowDeps) . "</td>";
             echo "<td>" . $linkedDisplay . "</td>";

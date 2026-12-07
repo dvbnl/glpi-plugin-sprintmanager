@@ -212,6 +212,18 @@ function plugin_sprint_install(): bool
             ['value' => 0, 'after' => 'credits']
         );
         $migration->addKey('glpi_plugin_sprint_sprintitems', 'plugin_sprint_sprintcreditproducts_id');
+        // 1.3.5: a carry-over lands on the backlog as a proposal for the
+        // target sprint. This points back at the sprint item it continues, so
+        // the source row can show where its work went. Applied right away:
+        // the duplicate cleanup further down reads the column.
+        $migration->addField(
+            'glpi_plugin_sprint_sprintitems',
+            'carried_from_items_id',
+            'integer',
+            ['value' => 0, 'after' => 'proposed_sprints_id']
+        );
+        $migration->addKey('glpi_plugin_sprint_sprintitems', 'carried_from_items_id');
+        $migration->migrationOneTable('glpi_plugin_sprint_sprintitems');
     }
 
     // =========================================================================
@@ -1164,12 +1176,14 @@ function plugin_sprint_install(): bool
         $DB->doQuery($dupeQuery);
 
         // Delete backlog rows (sprints_id = 0) for items that already live
-        // in at least one sprint.
+        // in at least one sprint. A carried-over row is the exception: it
+        // continues a sprint item and waits on the backlog for assignment.
         $backlogQuery = "DELETE bl FROM `glpi_plugin_sprint_sprintitems` bl
             INNER JOIN `glpi_plugin_sprint_sprintitems` sp
                 ON sp.itemtype = bl.itemtype
                AND sp.items_id = bl.items_id
             WHERE bl.plugin_sprint_sprints_id = 0
+              AND bl.carried_from_items_id = 0
               AND sp.plugin_sprint_sprints_id > 0
               AND bl.itemtype <> ''
               AND bl.items_id > 0";

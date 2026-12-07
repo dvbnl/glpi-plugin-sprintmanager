@@ -47,19 +47,29 @@ Features:
     </authors>
     <versions>
         <version>
+            <num>1.3.5</num>
+            <compatibility>~10.0</compatibility>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.5/v1.3.5-sprintmanager.zip</download_url>
+        </version>
+        <version>
+            <num>1.3.4</num>
+            <compatibility>~10.0</compatibility>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.4/v1.3.4-sprintmanager.zip</download_url>
+        </version>
+        <version>
             <num>1.3.3</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.3/sprintmanager-v1.3.3.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.3/v1.3.3-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.3.2</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.2/sprintmanager-v1.3.2.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.2/v1.3.2-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.3.1</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.1/sprintmanager-v1.3.1.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.3.1/v1.3.1-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.3.0</num>
@@ -84,7 +94,7 @@ Features:
         <version>
             <num>1.1.5</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.1.5/sprintmanager-v1.1.5.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.1.5/v1.1.5-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.1.4</num>
@@ -104,62 +114,62 @@ Features:
         <version>
             <num>1.1.0</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.1.0/sprintmanager-v1.1.0.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.1.0/v1.1.0-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.10</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.10/sprintmanager-v1.0.10.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.10/v1.0.10-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.9</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.9/sprintmanager-v1.0.9.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.9/v1.0.9-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.8</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.8/sprintmanager-v1.0.8.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.8/v1.0.8-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.7</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.7/sprintmanager-v1.0.7.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.7/v1.0.7-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.6</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.6/sprintmanager-v1.0.6.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.6/v1.0.6-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.5</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.5/sprintmanager-v1.0.5.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.5/v1.0.5-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.4</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.4/sprintmanager-v1.0.4.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.4/v1.0.4-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.3</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.3/sprintmanager-v1.0.3.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.3/v1.0.3-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.2</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.2/sprintmanager-v1.0.2.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.2/v1.0.2-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.1</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.1/sprintmanager-v1.0.1.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.1/v1.0.1-sprintmanager.zip</download_url>
         </version>
         <version>
             <num>1.0.0</num>
             <compatibility>~10.0</compatibility>
-            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.0/sprintmanager-v1.0.0.zip</download_url>
+            <download_url>https://github.com/dvbnl/glpi-plugin-sprintmanager/releases/download/v1.0.0/v1.0.0-sprintmanager.zip</download_url>
         </version>
     </versions>
     <langs>

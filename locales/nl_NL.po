@@ -8442,3 +8442,547 @@ msgstr "Het vaste verlof van %1$s op %2$s verwijderen?"
 
 msgid "Default team members"
 msgstr "Standaard teamleden"
+
+msgid "In a sprint"
+msgstr "In een sprint"
+
+msgid "Not planned yet"
+msgstr "Nog niet gepland"
+
+msgid "Backlog items without a proposed sprint"
+msgstr "Backlogitems zonder voorgestelde sprint"
+
+msgid "Backlog items with a proposed sprint, waiting to be assigned"
+msgstr "Backlogitems met een voorgestelde sprint die nog toegewezen moeten worden"
+
+msgid "In active and planned sprints"
+msgstr "In actieve en geplande sprints"
+
+msgid "Items that are already assigned to an active or planned sprint"
+msgstr "Items die al aan een actieve of geplande sprint zijn toegewezen"
+
+msgid "Backlog items flagged as blocked"
+msgstr "Backlogitems die als geblokkeerd zijn gemarkeerd"
+
+msgid "Projects with work on this board"
+msgstr "Projecten met werk op dit bord"
+
+msgid "Backlog board"
+msgstr "Backlogbord"
+
+msgid "Drag a card to a sprint to propose it"
+msgstr "Sleep een kaart naar een sprint om die voor te stellen"
+
+msgid "Total capacity of the cards in this column"
+msgstr "Totale capaciteit van de kaarten in deze kolom"
+
+msgid "Nothing planned here yet"
+msgstr "Hier is nog niets gepland"
+
+msgid "No cards match the filters"
+msgstr "Geen kaarten die aan de filters voldoen"
+
+msgid "No team members in this sprint yet"
+msgstr "Nog geen teamleden in deze sprint"
+
+msgid "Team capacity"
+msgstr "Teamcapaciteit"
+
+#, php-format
+msgid "%d over capacity"
+msgstr "%d over capaciteit"
+
+msgid "fits"
+msgstr "past"
+
+msgid "Click to show only this person"
+msgstr "Klik om alleen deze persoon te tonen"
+
+msgid "No project"
+msgstr "Geen project"
+
+msgid "Open project"
+msgstr "Project openen"
+
+#, php-format
+msgid "Open project %s"
+msgstr "Project %s openen"
+
+msgid "Everything in this project is planned or done"
+msgstr "Alles in dit project is gepland of afgerond"
+
+#, php-format
+msgid "%1$d of %2$d tasks done, %3$d planned, %4$d not planned yet"
+msgstr "%1$d van %2$d taken afgerond, %3$d gepland, %4$d nog niet gepland"
+
+msgid "planned"
+msgstr "gepland"
+
+msgid "not planned yet"
+msgstr "nog niet gepland"
+
+msgid "Not on the backlog yet"
+msgstr "Nog niet op de backlog"
+
+#, php-format
+msgid "Add \"%s\" to the backlog"
+msgstr "\"%s\" aan de backlog toevoegen"
+
+msgid "Move to…"
+msgstr "Verplaatsen naar…"
+
+#, php-format
+msgid "Move \"%s\" to…"
+msgstr "\"%s\" verplaatsen naar…"
+
+msgid "Choose owner"
+msgstr "Eigenaar kiezen"
+
+msgid "Estimate"
+msgstr "Schatting"
+
+msgid "Quick edit: owner, estimate and sprint"
+msgstr "Snel bewerken: eigenaar, schatting en sprint"
+
+msgid "Progress of the project task"
+msgstr "Voortgang van de projecttaak"
+
+msgid "In sprint"
+msgstr "In sprint"
+
+msgid "The item stays on the backlog until the Scrum Master accepts."
+msgstr "Het item blijft op de backlog tot de Scrum Master akkoord geeft."
+
+#, php-format
+msgid "\"%1$s\" is proposed for %2$s. It stays on the backlog until it is assigned."
+msgstr "\"%1$s\" is voorgesteld voor %2$s. Het blijft op de backlog tot het wordt toegewezen."
+
+#, php-format
+msgid "\"%s\" is back in Unplanned."
+msgstr "\"%s\" staat weer bij Niet gepland."
+
+msgid "Open the item in the list view to assign it."
+msgstr "Open het item in de lijstweergave om het toe te wijzen."
+
+msgid "No estimate"
+msgstr "Geen schatting"
+
+msgid "All fields…"
+msgstr "Alle velden…"
+
+#, php-format
+msgid "\"%s\" is updated."
+msgstr "\"%s\" is bijgewerkt."
+
+#, php-format
+msgid "Backlog overview of %s"
+msgstr "Backlogoverzicht van %s"
+
+#, php-format
+msgid "Unplanned: %d items"
+msgstr "Niet gepland: %d items"
+
+#, php-format
+msgid "Proposed for a sprint: %d items"
+msgstr "Voorgesteld voor een sprint: %d items"
+
+#, php-format
+msgid "In active and planned sprints: %d items"
+msgstr "In actieve en geplande sprints: %d items"
+
+#, php-format
+msgid "Blocked: %d items"
+msgstr "Geblokkeerd: %d items"
+
+msgid "Project progress"
+msgstr "Projectvoortgang"
+
+msgid "Project"
+msgstr "Project"
+
+msgid "Tasks"
+msgstr "Taken"
+
+msgid "Done counts tasks finished in a sprint or closed in the project. Planned counts tasks in an active or planned sprint plus tasks with a proposed sprint."
+msgstr "Afgerond telt taken die in een sprint zijn afgerond of in het project zijn gesloten. Gepland telt taken in een actieve of geplande sprint plus taken met een voorgestelde sprint."
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Unplanned work on the left, one column per sprint, grouped per project"
+msgstr "Niet gepland werk links, een kolom per sprint, gegroepeerd per project"
+
+msgid "List"
+msgstr "Lijst"
+
+msgid "The ranked backlog per category, to set the team order"
+msgstr "De backlog op rangorde per categorie, om de teamvolgorde te bepalen"
+
+msgid "Download the project progress and the sprint planning, for a presentation or a report"
+msgstr "Download de projectvoortgang en de sprintplanning, voor een presentatie of rapportage"
+
+msgid "Export"
+msgstr "Exporteren"
+
+msgid "Markdown (for presentations)"
+msgstr "Markdown (voor presentaties)"
+
+msgid "CSV (for Excel)"
+msgstr "CSV (voor Excel)"
+
+#, php-format
+msgid "%d not a member"
+msgstr "%d geen lid"
+
+msgid "not a member of this sprint"
+msgstr "geen lid van deze sprint"
+
+msgid "In sprints"
+msgstr "In sprints"
+
+msgid "Group the cards by"
+msgstr "Kaarten groeperen op"
+
+msgid "Group by"
+msgstr "Groeperen op"
+
+msgid "Propose unplanned items from the top of the ranking, as long as their owner still has room in this sprint"
+msgstr "Stel ongeplande items voor vanaf de top van de rangorde, zolang hun eigenaar nog ruimte heeft in deze sprint"
+
+msgid "Fill to capacity…"
+msgstr "Aanvullen tot capaciteit…"
+
+msgid "Fill to capacity"
+msgstr "Aanvullen tot capaciteit"
+
+#, php-format
+msgid "Team capacity %1$s%%: %2$s%% assigned, %3$s%% proposed on this board"
+msgstr "Teamcapaciteit %1$s%%: %2$s%% toegewezen, %3$s%% voorgesteld op dit bord"
+
+msgid "assigned"
+msgstr "toegewezen"
+
+msgid "proposed"
+msgstr "voorgesteld"
+
+msgid "over"
+msgstr "over capaciteit"
+
+msgid "Drag this block to a sprint to propose every card in it"
+msgstr "Sleep dit blok naar een sprint om alle kaarten erin voor te stellen"
+
+#, php-format
+msgid "Select \"%s\""
+msgstr "\"%s\" selecteren"
+
+msgid "Select, to change several cards at once (Ctrl-click a card works too)"
+msgstr "Selecteer om meerdere kaarten tegelijk te wijzigen (Ctrl-klik op een kaart werkt ook)"
+
+#, php-format
+msgid "On the backlog for %d day"
+msgid_plural "On the backlog for %d days"
+msgstr[0] "%d dag op de backlog"
+msgstr[1] "%d dagen op de backlog"
+
+#, php-format
+msgid "Was in %d sprint before"
+msgid_plural "Was in %d sprints before"
+msgstr[0] "Stond al in %d eerdere sprint en is doorgeschoven"
+msgstr[1] "Stond al in %d eerdere sprints en is doorgeschoven"
+
+msgid "%s without owner or estimate"
+msgstr "%s zonder eigenaar of schatting"
+
+msgid "%s cards"
+msgstr "%s kaarten"
+
+msgid "%s selected"
+msgstr "%s geselecteerd"
+
+msgid "Change the selected cards"
+msgstr "De geselecteerde kaarten wijzigen"
+
+msgid "Propose sprint…"
+msgstr "Sprint voorstellen…"
+
+msgid "Set owner…"
+msgstr "Eigenaar instellen…"
+
+msgid "Set estimate…"
+msgstr "Schatting instellen…"
+
+msgid "Add tag…"
+msgstr "Tag toevoegen…"
+
+msgid "Park"
+msgstr "Parkeren"
+
+msgid "Unpark"
+msgstr "Weer actief maken"
+
+msgid "Block"
+msgstr "Blokkeren"
+
+msgid "Unblock"
+msgstr "Deblokkeren"
+
+msgid "Select all shown"
+msgstr "Alle zichtbare selecteren"
+
+msgid "Clear selection"
+msgstr "Selectie wissen"
+
+msgid "%s card is updated."
+msgstr "%s kaart is bijgewerkt."
+
+msgid "%s cards are updated."
+msgstr "%s kaarten zijn bijgewerkt."
+
+msgid "Not changed:"
+msgstr "Niet gewijzigd:"
+
+msgid "%1$s unplanned items fit in %2$s, together %3$s% of capacity. They are proposed, not assigned."
+msgstr "%1$s ongeplande items passen in %2$s, samen %3$s% capaciteit. Ze worden voorgesteld, niet toegewezen."
+
+msgid "Propose"
+msgstr "Voorstellen"
+
+msgid "and %s more"
+msgstr "en nog %s"
+
+msgid "Nothing fits: no unplanned item has an owner with room in this sprint."
+msgstr "Niets past: geen enkel ongepland item heeft een eigenaar met ruimte in deze sprint."
+
+msgid "%s skipped: no owner or no estimate"
+msgstr "%s overgeslagen: geen eigenaar of geen schatting"
+
+msgid "%s skipped: the owner is not in this sprint"
+msgstr "%s overgeslagen: de eigenaar zit niet in deze sprint"
+
+msgid "%s skipped: the owner has no room left"
+msgstr "%s overgeslagen: de eigenaar heeft geen ruimte meer"
+
+msgid "Without estimate"
+msgstr "Zonder schatting"
+
+msgid "Ready to assign"
+msgstr "Klaar voor toewijzing"
+
+msgid "Unplanned for too long"
+msgstr "Te lang ongepland"
+
+msgid "Select at least one item."
+msgstr "Selecteer minstens één item."
+
+msgid "Unknown tag"
+msgstr "Onbekende tag"
+
+msgid "This sprint cannot be planned."
+msgstr "Deze sprint kan niet worden gepland."
+
+msgid "Already in a sprint"
+msgstr "Zit al in een sprint"
+
+msgid "You can only change your own items"
+msgstr "Je kunt alleen je eigen items wijzigen"
+
+msgid "This estimate needs a reason. Set it on the card itself."
+msgstr "Deze schatting vraagt om een reden. Stel hem in op de kaart zelf."
+
+#, php-format
+msgid "%s%% capacity"
+msgstr "%s%% capaciteit"
+
+msgid "Open on the backlog"
+msgstr "Open op de backlog"
+
+msgid "Proposed for a sprint"
+msgstr "Voorgesteld voor een sprint"
+
+msgid "Without estimate, so not in the figures"
+msgstr "Zonder schatting, dus niet in de cijfers"
+
+msgid "Oldest unplanned item"
+msgstr "Oudste ongeplande item"
+
+msgid "Roadmap per sprint"
+msgstr "Roadmap per sprint"
+
+msgid "Work that still needs a sprint"
+msgstr "Werk dat nog een sprint nodig heeft"
+
+msgid "item"
+msgid_plural "items"
+msgstr[0] "item"
+msgstr[1] "items"
+
+msgid "capacity"
+msgstr "capaciteit"
+
+msgid "of it still proposed"
+msgstr "daarvan nog voorgesteld"
+
+msgid "Largest items"
+msgstr "Grootste items"
+
+msgid "Progress per project"
+msgstr "Voortgang per project"
+
+#, php-format
+msgid "%d parked item is left out of these figures."
+msgid_plural "%d parked items are left out of these figures."
+msgstr[0] "%d geparkeerd item telt niet mee in deze cijfers."
+msgstr[1] "%d geparkeerde items tellen niet mee in deze cijfers."
+
+msgid "Backlog forecast"
+msgstr "Backlogprognose"
+
+msgid "Where the work is heading: what is open, how full the coming sprints are, which categories and items take the capacity, and how far each project is."
+msgstr "Waar het werk naartoe gaat: wat er openstaat, hoe vol de komende sprints zitten, welke categorieën en items de capaciteit vragen en hoe ver elk project is."
+
+#, php-format
+msgid "Proposed for %s, a sprint that is over. Move it to a coming sprint."
+msgstr "Voorgesteld voor %s, een sprint die voorbij is. Schuif het door naar een komende sprint."
+
+msgid "Sprint is over"
+msgstr "Sprint is voorbij"
+
+msgid "Proposed for a sprint that is over"
+msgstr "Voorgesteld voor een voorbije sprint"
+
+msgid "This item is in the sprint without an estimate, so it is not in the capacity figures."
+msgstr "Dit item zit zonder schatting in de sprint en telt dus niet mee in de capaciteitscijfers."
+
+msgid "Left behind in a sprint that is over"
+msgstr "Achtergebleven in een voorbije sprint"
+
+#, php-format
+msgid "Only the items of %s. The capacity bar of a sprint still shows the whole team."
+msgstr "Alleen de items van %s. De capaciteitsbalk van een sprint toont nog steeds het hele team."
+
+msgid "Credit plan per sprint"
+msgstr "Creditplan per sprint"
+
+msgid "What each customer claims in the running and coming sprints, against what was agreed for that sprint. Solid is work already assigned, hatched is a backlog proposal."
+msgstr "Wat elke klant claimt in de lopende en komende sprints, afgezet tegen wat voor die sprint is afgesproken. Massief is al toegewezen werk, gearceerd is een backlogvoorstel."
+
+msgid "credits"
+msgstr "credits"
+
+msgid "no agreement"
+msgstr "geen afspraak"
+
+#, php-format
+msgid "%s from wallet"
+msgstr "%s uit portemonnee"
+
+#, php-format
+msgid "%s will lapse"
+msgstr "%s vervalt"
+
+msgid "Assigned, proposed and free are shares of the team capacity of that sprint. Capacity is the sum of the estimates of the items."
+msgstr "Toegewezen, voorgesteld en vrij zijn aandelen van de teamcapaciteit van die sprint. Capaciteit is de som van de schattingen van de items."
+
+msgid "A cell is the credits claimed for that sprint, followed by what was agreed for it. Claimed is work already assigned plus backlog proposals."
+msgstr "Een cel is het aantal credits dat voor die sprint wordt geclaimd, gevolgd door wat ervoor is afgesproken. Geclaimd is al toegewezen werk plus backlogvoorstellen."
+
+msgid "Share"
+msgstr "Aandeel"
+
+msgid "Usual range"
+msgstr "Gebruikelijke bandbreedte"
+
+#, php-format
+msgid "Usual range (last %d sprints)"
+msgstr "Gebruikelijke bandbreedte (laatste %d sprints)"
+
+msgid "Average of previous sprints"
+msgstr "Gemiddelde van eerdere sprints"
+
+#, php-format
+msgid "%1$d to %2$d points"
+msgstr "%1$d tot %2$d punten"
+
+#, php-format
+msgid "The band shows where the last %d completed sprints stood on the same day, scaled to this scope: their average plus and minus one standard deviation."
+msgstr "De band laat zien waar de laatste %d afgeronde sprints op dezelfde dag stonden, geschaald naar deze scope: hun gemiddelde plus en min één standaarddeviatie."
+
+msgid "Within the usual range"
+msgstr "Binnen de gebruikelijke bandbreedte"
+
+msgid "Behind the usual range"
+msgstr "Achter op de gebruikelijke bandbreedte"
+
+msgid "Ahead of the usual range"
+msgstr "Voor op de gebruikelijke bandbreedte"
+
+msgid "A copy is placed on the backlog with the chosen sprint proposed, the owner and the carried capacity. The Scrum Master assigns it to the sprint. The original stays in this sprint."
+msgstr "Er komt een kopie op de backlog met de gekozen sprint als voorstel, de eigenaar en de doorgeschoven capaciteit. De Scrum Master wijst het toe aan de sprint. Het origineel blijft in deze sprint."
+
+msgid "Kept with the carry-over, for the Scrum Master who assigns it."
+msgstr "Wordt bewaard bij het doorschuiven, voor de Scrum Master die het toewijst."
+
+msgid "Carried over to the backlog, proposed for %s. The Scrum Master assigns it to the sprint."
+msgstr "Doorgeschoven naar de backlog, voorgesteld voor %s. De Scrum Master wijst het toe aan de sprint."
+
+msgid "Carrying over to %s. What was done stays in this sprint and the rest moves to the backlog with that sprint proposed, for the Scrum Master to assign. Both always add up to the original."
+msgstr "Doorschuiven naar %s. Wat gedaan is blijft in deze sprint en de rest gaat naar de backlog met die sprint als voorstel, zodat de Scrum Master het toewijst. Samen blijven ze altijd gelijk aan het origineel."
+
+msgid "Items still in progress"
+msgstr "Items die nog lopen"
+
+msgid "Start with what is neither done nor blocked. Decide per item: mark it done, update the status or carry it over."
+msgstr "Begin met wat niet gereed en niet geblokkeerd is. Beslis per item: gereed melden, de status bijwerken of doorschuiven."
+
+msgid "Summarise the key outcomes and confirm backlog changes. The list shows what is not done and where it was carried over to. Then on to the retrospective."
+msgstr "Vat de belangrijkste uitkomsten samen en bevestig backlog-wijzigingen. De lijst toont wat niet gereed is en waarheen het is doorgeschoven. Daarna door naar de retrospective."
+
+msgid "Carried over to the backlog, proposed for %s. Waiting for the Scrum Master to assign it."
+msgstr "Doorgeschoven naar de backlog, voorgesteld voor %s. Wacht op toewijzing door de Scrum Master."
+
+msgid "Not on Done or Blocked"
+msgstr "Niet op Gereed of Geblokkeerd"
+
+msgid "Every item is done or blocked."
+msgstr "Elk item is gereed of geblokkeerd."
+
+msgid "No decision yet"
+msgstr "Nog geen besluit"
+
+msgid "Carry over or send back to the backlog from the menu at the end of a row. A carried-over item waits on the backlog with the chosen sprint proposed, until the Scrum Master assigns it."
+msgstr "Schuif door of zet terug naar de backlog via het menu aan het eind van een rij. Een doorgeschoven item wacht op de backlog met de gekozen sprint als voorstel, tot de Scrum Master het toewijst."
+
+msgid "Carry this item over to: %s ? A copy goes to the backlog with that sprint proposed. The original stays in the current sprint."
+msgstr "Dit item doorschuiven naar: %s ? Er komt een kopie op de backlog met die sprint als voorstel. Het origineel blijft in de huidige sprint."
+
+msgid "The chosen template is not available here. The sprint was created without it."
+msgstr "Het gekozen sjabloon is hier niet beschikbaar. De sprint is zonder sjabloon aangemaakt."
+
+msgid "Actions"
+msgstr "Acties"
+
+msgid "Actions for \"%s\""
+msgstr "Acties voor \"%s\""
+
+msgid "Propose a sprint"
+msgstr "Sprint voorstellen"
+
+msgid "Assign all ready (%d)…"
+msgstr "Alles wat klaar is toewijzen (%d)…"
+
+msgid "Show in Forecast"
+msgstr "Tonen in Prognose"
+
+msgid "Nothing is waiting on you"
+msgstr "Er wacht niets op jou"
+
+msgid "Next stand-up: %s"
+msgstr "Volgende stand-up: %s"
+
+msgid "%d open item for you"
+msgid_plural "%d open items for you"
+msgstr[0] "%d open item voor jou"
+msgstr[1] "%d open items voor jou"
+
+msgid "%d× carried over"
+msgstr "%d× doorgeschoven"

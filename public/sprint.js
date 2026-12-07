@@ -253,6 +253,21 @@
         return found;
     }
 
+    // The planning filter of the backlog, shared by the list rows and the
+    // board cards: both carry the same data-* set.
+    window.sprintPlanMatches = function(el, plan) {
+        var owner = String(el.getAttribute('data-users-id') || '0');
+        switch (plan) {
+            case 'noowner':    return owner === '0' || owner === '';
+            case 'noestimate': return !((parseFloat(el.getAttribute('data-capacity')) || 0) > 0);
+            case 'blocked':    return el.getAttribute('data-is-blocked') === '1';
+            case 'ready':      return el.getAttribute('data-plan-ready') === '1' && el.getAttribute('data-pending-assign') !== '1';
+            case 'aging':      return el.getAttribute('data-is-aging') === '1';
+            case 'stale':      return el.getAttribute('data-is-stale') === '1';
+        }
+        return true;
+    };
+
     function applyFilter(bar) {
         bar = resolveBar(bar);
         if (!bar) { return; }
@@ -266,6 +281,7 @@
         var tagEl    = bar.querySelector('.sf-tag');
         var sprintEl = bar.querySelector('.sf-sprint');
         var catEl    = bar.querySelector('.sf-category');
+        var planEl   = bar.querySelector('.sf-plan');
         var text   = textEl   ? (textEl.value   || '').toLowerCase().trim() : '';
         var status = statusEl ? (statusEl.value || '').toString()           : '';
         var owner  = ownerEl  ? (ownerEl.value  || '').toString()           : '';
@@ -273,6 +289,7 @@
         var tag    = tagEl    ? (tagEl.value    || '').toLowerCase()        : '';
         var sprint = sprintEl ? (sprintEl.value || '').toString()           : '';
         var cat    = catEl    ? (catEl.value    || '').toString()           : '';
+        var plan   = planEl   ? (planEl.value   || '').toString()           : '';
 
         var rows = [];
         for (var t = 0; t < tables.length; t++) {
@@ -322,6 +339,7 @@
                     show = false;
                 }
             }
+            if (show && plan && !window.sprintPlanMatches(row, plan)) { show = false; }
             // Some GLPI table row utility classes force `display: table-row`
             // with higher CSS priority than a plain inline style update.
             // Toggle a dedicated hidden class instead so filtering works on
@@ -348,7 +366,7 @@
     function resetFilter(bar) {
         bar = resolveBar(bar);
         if (!bar) { return; }
-        var inputs = bar.querySelectorAll('.sf-text, .sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint');
+        var inputs = bar.querySelectorAll('.sf-text, .sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint, .sf-plan');
         for (var i = 0; i < inputs.length; i++) { inputs[i].value = ''; }
         applyFilter(bar);
     }
@@ -457,7 +475,7 @@
     document.addEventListener('change', function(ev) {
         var t = ev.target;
         if (!t || !t.classList) { return; }
-        if (t.classList.contains('sf-status') || t.classList.contains('sf-owner') || t.classList.contains('sf-type') || t.classList.contains('sf-tag') || t.classList.contains('sf-category') || t.classList.contains('sf-sprint')) {
+        if (t.classList.contains('sf-status') || t.classList.contains('sf-owner') || t.classList.contains('sf-type') || t.classList.contains('sf-tag') || t.classList.contains('sf-category') || t.classList.contains('sf-sprint') || t.classList.contains('sf-plan')) {
             onSelectChange(t);
         }
     }, true);
@@ -491,7 +509,7 @@
     if (typeof window.jQuery === 'function') {
         window.jQuery(function($) {
             $(document).off('.sprintFilter')
-                .on('change.sprintFilter', '.sprint-filter-bar .sf-status, .sprint-filter-bar .sf-owner, .sprint-filter-bar .sf-type, .sprint-filter-bar .sf-tag, .sprint-filter-bar .sf-category, .sprint-filter-bar .sf-sprint', function() {
+                .on('change.sprintFilter', '.sprint-filter-bar .sf-status, .sprint-filter-bar .sf-owner, .sprint-filter-bar .sf-type, .sprint-filter-bar .sf-tag, .sprint-filter-bar .sf-category, .sprint-filter-bar .sf-sprint, .sprint-filter-bar .sf-plan', function() {
                     applyFilter(this);
                 })
                 .on('input.sprintFilter', '.sprint-filter-bar .sf-text', function() {
@@ -505,7 +523,7 @@
         if (!bar || bar.dataset.sprintFilterWired === '1') { return; }
         bar.dataset.sprintFilterWired = '1';
 
-        var selects = bar.querySelectorAll('.sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint');
+        var selects = bar.querySelectorAll('.sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint, .sf-plan');
         for (var i = 0; i < selects.length; i++) {
             selects[i].addEventListener('change', function() { applyFilter(this); });
         }
@@ -2057,7 +2075,7 @@
     'use strict';
     if (window.sprintFilterAfterApply) { return; }
 
-    var CONTROLS = '.sf-text, .sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint';
+    var CONTROLS = '.sf-text, .sf-status, .sf-owner, .sf-type, .sf-tag, .sf-category, .sf-sprint, .sf-plan';
 
     function fmt(tpl, a, b) {
         return String(tpl || '').replace('%1$s', a).replace('%2$s', b).replace('%s', a);
@@ -3022,3 +3040,37 @@
     }
 })();
 /* === end overview === */
+
+/* === sprint tabs: set-up and history are secondary === */
+(function () {
+    'use strict';
+    var SECONDARY = ['\\SprintMember$', '\\Sprint$main', '\\SprintAgility$', '\\SprintAudit$', '\\SprintExport$', 'Log$'];
+
+    function mark() {
+        var links = document.querySelectorAll('a.nav-link[data-glpi-ajax-content*="_glpi_tab"], a.nav-link[href*="_glpi_tab"]');
+        for (var i = 0; i < links.length; i++) {
+            var a = links[i];
+            if (a.classList.contains('sprint-tab-secondary')) { continue; }
+            // GLPI 11 keeps the tab URL in a data attribute, GLPI 10 in the href.
+            var href = a.getAttribute('data-glpi-ajax-content') || a.getAttribute('href') || '';
+            try { href = decodeURIComponent(href); } catch (e) {}
+            if (!/_itemtype=GlpiPlugin\\Sprint\\Sprint(&|$)/.test(href)) { continue; }
+            var tab = (href.split('_glpi_tab=')[1] || '').split('&')[0];
+            for (var j = 0; j < SECONDARY.length; j++) {
+                var name = SECONDARY[j];
+                var hit = name === 'Log$' ? tab.indexOf('Log$') === 0 : tab.indexOf(name) !== -1;
+                if (hit) {
+                    a.classList.add('sprint-tab-secondary');
+                    break;
+                }
+            }
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', mark);
+    } else {
+        mark();
+    }
+})();
+/* === end sprint tabs === */

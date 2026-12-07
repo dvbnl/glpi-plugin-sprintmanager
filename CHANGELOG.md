@@ -2,6 +2,72 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.5] - 2026-12-07
+
+### Added
+- **The review opens with what is still in progress.** A new first step in the guided Sprint Review lists every item that is neither done nor blocked, with the full item row: mark as done, quick edit and carry over. A row leaves the list as soon as it is done or blocked, and the counter follows.
+- **Interactive wrap up in the review.** The last step shows the unfinished items as full item rows instead of a plain table. A chip on the row shows where the work was carried over to: blue with an inbox while it waits on the backlog, green once it is in the sprint. Counters above the list show how many items are not done, carried over and still without a decision, and the row menu carries over or sends back to the backlog right there.
+- **Carried-over chips survive a reload.** A carry-over now records which sprint item it continues, so every meeting view shows the chips on the source row, not only the page the carry-over was done on. New column `carried_from_items_id` on the sprint items.
+- **Room of the owner on the board card.** A card in a sprint column shows what its owner has left in that sprint after all assigned and proposed work, as one small chip next to the estimate: grey with the free share, amber when nearly full, red with the overflow. The tooltip holds the breakdown, and an owner who is not a member of that sprint gets a warning icon. Same figures as the chip in the list view.
+- **Parent project in more places.** The project of a project task now also shows in the review wrap up and the demo list, on the sprint close-out screen, in the requests list, on the fastlane lists and in the dependencies list of the dashboard.
+
+### Changed
+- **Backlog board plans ahead.** The board shows planned sprints only. A running sprint no longer has a column, a card proposed for it stays under Unplanned with the sprint name on it. The forecast and the export still report on the running sprint.
+- **Propose, ready, assign.** The card menu says "Propose a sprint" instead of "Move to", a complete proposal reads "Ready to assign", and the column button is "Assign all ready". The "Planning" view of the backlog is now called "Forecast".
+- **Calmer board cards.** Title first, then owner and capacity. Link, age, history and tags share one quiet line, a missing estimate stands out, and every card has one menu in the same corner. The column head shows what is free first, with assigned and proposed below it.
+- **Today on the sprint dashboard.** Right under the view switch: dependencies waiting on you, blocked items, your open items and the next stand-up. Every count jumps to its list, and the stand-up button of a running sprint sits there as the one main action. The count of items done lives in the sprint header only.
+- **Checklist tells planned from completed.** The kick-off step is done once the meeting is completed, a scheduled one shows "Planned" with its date. Only the first open step is highlighted, and "Plan items from the backlog" opens the board at the column of that sprint.
+- **Sprint tabs in order of use.** Dashboard, Board, Items, Meetings, Fastlane and Requests come first. Team, General, Agility, Audit log, History and the report follow in a quieter style.
+- **A carry-over lands on the backlog.** Carrying an item over no longer puts a copy straight into the target sprint. The copy goes to the backlog with the chosen sprint proposed, the owner kept and the carried capacity and credits, and it enters the sprint when the Scrum Master assigns it. The original stays in its sprint as before. This holds for every carry-over: the meeting, the item form, quick edit, the planning line on a ticket and the sprint close-out. A second carry-over of the same linked item re-aims the existing backlog row instead of adding another one.
+- **No approval request for a carry-over any more.** Because the Scrum Master assigns the item from the backlog, a carry-over by someone else no longer files a separate request. Requests that were already waiting can still be accepted and then follow the new route.
+- **Mark as done on every item list of a meeting.** The green check sits on the rows of the new first step and of the wrap up as well, next to the stand-up, the kick-off and the walkthrough. The retrospective has no item list.
+
+### Security
+- **Template of another entity.** Creating a sprint with a posted template id now applies the template only when the session could have picked it: it exists, is active and sits in an entity the user has access to. Otherwise the sprint is created without it and says so. Before, the check only ran on the form's pre-selection.
+- **Script in an item name on the backlog board.** The confirmation after moving a card or saving its quick edit showed the item name and the sprint name unescaped, so markup in a name (also one copied from a ticket title) could run as script for whoever moved the card. Both are escaped now.
+- **Carry-over respects a pending request.** An item that waits for a Scrum Master decision cannot be carried over by someone else in the meantime, and the capacity that moves with a carry-over no longer turns into a separate capacity request.
+- **Project tasks on the backlog board.** With the right "see my projects" only, the board listed every open task of each project in the entity. It now lists the full task list and the progress only for projects GLPI itself shows to that user. Items that are already on the backlog or in a sprint stay visible.
+- **Report logo.** The logo of the sprint report is only embedded when the file is an image by extension and by content, and never from the GLPI config or var directory (the pictures directory excepted). Before, any readable file under the GLPI root could end up in the report.
+
+### Fixed
+- **Download links in the plugin descriptor** follow the names of the release assets (`v1.3.5-sprintmanager.zip`), for every listed version.
+
+### Upgrade notes
+- A review that is in progress during the upgrade moves one step back in the stepper, because of the new first step. Use *Next phase* once.
+
+## [1.3.4] - 2026-12-01
+
+### Added
+- **Backlog board.** The backlog opens on a board with *Unplanned* on the left and one column per active or planned sprint. Cards are grouped per project, each project block shows how much of the project is done, planned or still open, and open project tasks that are not on the backlog yet can be added from their card. Dropping a card on a sprint proposes that sprint, the assignment itself stays the Scrum Master's step. The view (*Board*, *List*, *Planning*) is saved per user. New endpoint `ajax/backlogboard.php`.
+- **Change several cards at once.** A checkbox on every card, Ctrl-click or Shift-click for a range, and an action bar to propose a sprint, set the owner or the estimate, add a tag, park or block for the whole selection. A selection is dragged as one stack and a whole block is dragged by its head. Every item still goes through the rules of the single edit, and an item that cannot take the change is skipped and named. New endpoint `ajax/backlogbatch.php`.
+- **Fill to capacity.** A button per sprint column proposes unplanned items from the top of the team ranking as long as their owner has room in that sprint. It first lists what fits and what is skipped, and it follows the active filter.
+- **Planning filter** on the backlog, for the board and the list: without owner, without estimate, blocked, ready to assign, unplanned for too long and proposed for a sprint that is over.
+- **Capacity on the board.** Every sprint column shows a bar with the share of the team capacity that is assigned, proposed and free. While cards are dragged over a column it says what the drop does to their owners: what they have left, that they go over, or that they are not a member of that sprint.
+- **More on a card**: the days on the backlog, how often the work was in a sprint before, and after a move the card lights up where it landed.
+- **Group the board** per project, per owner or per category, saved per user.
+- **Left behind after the kick-off.** A backlog item that is still proposed for a sprint that is over (completed, cancelled or past its end date) turns red with *Sprint is over*, on the board and in the list. A proposal that still misses an owner or an estimate gets an amber edge, and an item in a sprint without an estimate is flagged.
+- **Backlog forecast** in the *Planning* view, to walk through with a customer: the open, proposed and unplanned work, one block per sprint with how full it is, the capacity per category and the largest items, and the progress per project. A picker narrows everything to one category with its subcategories. New endpoint `ajax/backlogforecast.php`.
+- **Credit plan per sprint** on the Credits page, under *Forecast*: per customer what the running and coming sprints claim against what was agreed, with assigned and proposed work apart, what lapses or comes from the wallet, a total column and a total row. It follows the customer filter of the page and carries the *Agreement* button per sprint. New endpoint `ajax/creditplan.php`.
+- **Backlog export** as Markdown (for a presentation) or CSV (for Excel) from the backlog title bar. The Markdown holds the project progress, the backlog forecast, the credit plan for who may see credits, and the items per sprint. New page `front/backlog.export.php`.
+
+- **Usual range in the burndown.** Behind the ideal line the burndown shows a band with where the last 10 completed sprints of the same entity stood on the same day, scaled to the scope of this sprint: their average (dotted line) plus and minus one standard deviation. A chip under the chart says whether the sprint is within, behind or ahead of that range, and the tooltip and the table list the range per day. The band appears from three completed sprints with status history, in the dashboard, the meeting view and the printable report.
+
+### Changed
+- **Planning view of the backlog** shows figures only. The ranked items live in the *List* view, and the filter bar is hidden in *Planning*.
+- **The credits per customer per sprint moved** from a tab of the backlog capacity card to the Credits page (*Credit plan per sprint*). On the Credits page the *Forecast* now sits between the customer table and the history.
+- **Backlog filter bar** is one compact row without a frame. The order picker only shows in the *List* view.
+- **Mark as done from the meeting** updates the row where it stands (status, badge and button) instead of reloading the meeting.
+
+### Performance
+- **Far fewer database queries on every list.** The plugin settings were read from the database again for every row (five queries per backlog item), linked tickets, changes, problems and project tasks were loaded one by one, and the capacity of a member cost two queries each. Settings are now read once per request, the linked items of a sprint or of the backlog are loaded in one query, and the dates and leave of the sprints on a page in two. Measured on a backlog of 600 items: from over 3000 queries to about 100, the backlog board from 1800 to about 70, and a sprint tab with 80 linked items from about 390 to about 60.
+- **The right to edit a linked item** (the pencil next to a linked ticket or task) is remembered for five minutes per session, per profile and entity, and asked again as soon as the item changes. Saving still checks the right in GLPI every time.
+- **Velocity, audit and overview** load their sprints, log rows and filter values in a few queries instead of a few per sprint or per row.
+- **Backlog in the browser.** Folding sections, filtering and ticking cards no longer make the browser restyle the whole page: a large backlog opens roughly 40% faster and selecting a card responds at once.
+
+### Fixed
+- A dialog that opens over another dialog (the carry-over split over the quick edit) could end up behind it and lock the page. The newest dialog now always opens on top, backdrop and keyboard focus included.
+- Dragging a card from one sprint column to another, or back to *Unplanned*, often did nothing: a release right after moving over another part of a card was not seen as a drop.
+
 ## [1.3.3] - 2026-11-10
 
 ### Added

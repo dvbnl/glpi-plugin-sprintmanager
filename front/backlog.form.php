@@ -3,9 +3,10 @@
 /**
  * Backlog form handler (add_to_backlog / assign_to_sprint / purge).
  *
- * No Session::checkCSRF() here on purpose: CommonDBTM add/update/delete
- * already validate the same single-use token, so calling checkCSRF() first
- * consumes it and the later validation fails with HTTP 403.
+ * No Session::checkCSRF() here on purpose: GLPI core already validates the
+ * single-use token of every POST (inc/includes.php on GLPI 10, the kernel's
+ * CheckCsrfListener on GLPI 11), so a second check would find it spent and
+ * fail with HTTP 403.
  */
 
 if (!defined('GLPI_ROOT')) {

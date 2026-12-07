@@ -276,28 +276,66 @@ class SprintExport extends CommonGLPI
     }
 
     /**
-     * Encode a local file as a `data:` URI. Returns '' on read failure or
-     * when the file lives outside the GLPI install (containment guard, so a
-     * config-supplied path can never leak arbitrary server files).
+     * Encode a local image as a `data:` URI. Returns '' unless the file
+     *  - lives inside the GLPI install,
+     *  - is not in the config or var directory (the pictures directory, where
+     *    GLPI keeps uploaded logos, is the one exception), and
+     *  - is an image by extension and by content.
+     * So a config-supplied path can never leak another server file (database
+     * credentials, the encryption key) into the report.
      */
     private static function embedAsDataUri(string $absPath): string
     {
         $real     = realpath($absPath);
         $glpiRoot = defined('GLPI_ROOT') ? realpath((string)constant('GLPI_ROOT')) : false;
-        if ($real === false || $glpiRoot === false
-            || strpos($real, rtrim($glpiRoot, '/') . '/') !== 0) {
+        if ($real === false || $glpiRoot === false || !self::pathIsUnder($real, $glpiRoot)) {
+            return '';
+        }
+        $inPictures = false;
+        if (defined('GLPI_PICTURE_DIR')) {
+            $pictures   = realpath((string)constant('GLPI_PICTURE_DIR'));
+            $inPictures = $pictures !== false && self::pathIsUnder($real, $pictures);
+        }
+        if (!$inPictures) {
+            foreach (['GLPI_CONFIG_DIR', 'GLPI_VAR_DIR'] as $const) {
+                $dir = defined($const) ? realpath((string)constant($const)) : false;
+                if ($dir !== false && self::pathIsUnder($real, $dir)) {
+                    return '';
+                }
+            }
+        }
+
+        $mimes = [
+            'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif', 'webp' => 'image/webp', 'svg' => 'image/svg+xml',
+        ];
+        $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+        if (!isset($mimes[$ext])) {
             return '';
         }
         $bytes = @file_get_contents($real);
         if ($bytes === false || $bytes === '') {
             return '';
         }
-        $mime = 'image/png';
-        if (preg_match('/\.svg$/i', $absPath))            { $mime = 'image/svg+xml'; }
-        elseif (preg_match('/\.(jpe?g)$/i', $absPath))    { $mime = 'image/jpeg'; }
-        elseif (preg_match('/\.gif$/i', $absPath))        { $mime = 'image/gif'; }
-        elseif (preg_match('/\.webp$/i', $absPath))       { $mime = 'image/webp'; }
-        return 'data:' . $mime . ';base64,' . base64_encode($bytes);
+        // The content has to be what the extension says.
+        if ($ext === 'svg') {
+            if (stripos($bytes, '<svg') === false || stripos($bytes, '<?php') !== false) {
+                return '';
+            }
+        } else {
+            $info = @getimagesizefromstring($bytes);
+            if ($info === false || ($info['mime'] ?? '') !== $mimes[$ext]) {
+                return '';
+            }
+        }
+        return 'data:' . $mimes[$ext] . ';base64,' . base64_encode($bytes);
+    }
+
+    /** $path is $dir itself or lies below it (both already resolved with realpath()). */
+    private static function pathIsUnder(string $path, string $dir): bool
+    {
+        $dir = rtrim($dir, '/');
+        return $path === $dir || strpos($path, $dir . '/') === 0;
     }
 
     /**

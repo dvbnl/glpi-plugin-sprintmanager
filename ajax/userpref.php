@@ -16,7 +16,8 @@ Session::checkLoginUser();
 
 $allowed = [
     GlpiPlugin\Sprint\UserPref::BACKLOG_SORT => ['team', 'project'],
-    GlpiPlugin\Sprint\Backlog::VIEW_PREF     => ['queue', 'planning'],
+    GlpiPlugin\Sprint\UserPref::BACKLOG_GROUP => GlpiPlugin\Sprint\UserPref::BACKLOG_GROUPS,
+    GlpiPlugin\Sprint\Backlog::VIEW_PREF     => GlpiPlugin\Sprint\Backlog::VIEWS,
 ];
 // Free-form preferences validated by a normalizer instead of a fixed list.
 $normalizers = [

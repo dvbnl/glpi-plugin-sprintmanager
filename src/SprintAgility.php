@@ -276,22 +276,60 @@ class SprintAgility extends CommonGLPI
         return iterator_to_array($DB->request($query));
     }
 
+    /** @var array<int,array{0:string,1:string}|null> sprint id => [start, end] as Y-m-d, null when the sprint is gone */
+    private static array $capacityWindows = [];
+
+    /** @var array<int,array<int,array<int,array>>> sprint id => user id => availability rows */
+    private static array $capacityLeave = [];
+
+    /**
+     * Load the dates and the leave of these sprints in two queries, so
+     * effectiveCapacity() costs nothing per member afterwards. Call it with
+     * every sprint a list is about to render. Sprints already loaded are
+     * skipped, and effectiveCapacity() loads a sprint on its own when needed.
+     *
+     * @param int[] $sprintIds
+     */
+    public static function primeCapacity(array $sprintIds): void
+    {
+        global $DB;
+        $wanted = [];
+        foreach ($sprintIds as $sid) {
+            $sid = (int)$sid;
+            if ($sid > 0 && !array_key_exists($sid, self::$capacityWindows)) $wanted[$sid] = true;
+        }
+        if (!$wanted) return;
+        $ids = array_keys($wanted);
+        foreach ($ids as $sid) {
+            self::$capacityWindows[$sid] = null;
+            self::$capacityLeave[$sid] = [];
+        }
+        foreach ($DB->request(['SELECT' => ['id', 'date_start', 'date_end'], 'FROM' => Sprint::getTable(), 'WHERE' => ['id' => $ids]]) as $row) {
+            self::$capacityWindows[(int)$row['id']] = [substr((string)($row['date_start'] ?? ''), 0, 10), substr((string)($row['date_end'] ?? ''), 0, 10)];
+        }
+        foreach (self::rows('glpi_plugin_sprint_sprintavailabilities', ['plugin_sprint_sprints_id' => $ids]) as $row) {
+            self::$capacityLeave[(int)$row['plugin_sprint_sprints_id']][(int)$row['users_id']][] = $row;
+        }
+    }
+
     public static function effectiveCapacity(int $sprintId, int $userId, float $base): float
     {
         static $factorCache = [];
         $key = $sprintId . ':' . $userId;
         if (isset($factorCache[$key])) return SprintMember::normalizeCapacity($base * $factorCache[$key]);
-        $sprint = new Sprint();
-        if ($sprintId <= 0 || $userId <= 0 || !$sprint->getFromDB($sprintId)) return $base;
-        $start = new \DateTime(substr((string)($sprint->fields['date_start'] ?? ''), 0, 10) ?: 'today');
-        $end = new \DateTime(substr((string)($sprint->fields['date_end'] ?? ''), 0, 10) ?: 'today');
+        if ($sprintId <= 0 || $userId <= 0) return $base;
+        self::primeCapacity([$sprintId]);
+        $window = self::$capacityWindows[$sprintId] ?? null;
+        if ($window === null) return $base;
+        $start = new \DateTime($window[0] ?: 'today');
+        $end = new \DateTime($window[1] ?: 'today');
         if ($end < $start) return $base;
         $days = [];
         for ($d = clone $start; $d <= $end; $d->modify('+1 day')) {
             if ((int)$d->format('N') <= 5) $days[$d->format('Y-m-d')] = 100.0;
         }
         if (!$days) return $base;
-        foreach (self::rows('glpi_plugin_sprint_sprintavailabilities', ['plugin_sprint_sprints_id' => $sprintId, 'users_id' => $userId]) as $row) {
+        foreach (self::$capacityLeave[$sprintId][$userId] ?? [] as $row) {
             foreach ($days as $date => $pct) {
                 if ($date >= $row['date_start'] && $date <= $row['date_end']) $days[$date] = (float)$row['availability_percent'];
             }

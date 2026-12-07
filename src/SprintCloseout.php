@@ -400,7 +400,8 @@ class SprintCloseout
 
                 echo "<tr class='sprint-closeout-row' data-item-id='{$itemId}' data-manual='" . ($isManual ? 1 : 0) . "'>";
 
-                echo "<td><div class='sprint-closeout-name'>" . ($itemName !== '' ? $itemName : '#' . $itemId) . "</div>";
+                echo "<td><div class='sprint-closeout-name'>" . ($itemName !== '' ? $itemName : '#' . $itemId)
+                    . SprintItem::renderParentProjectSuffix((string)($row['itemtype'] ?? ''), (int)($row['items_id'] ?? 0)) . "</div>";
                 echo "<div class='sprint-closeout-meta'>" . htmlescape((string)$typeLabel);
                 if ($isFastlane) {
                     echo " · " . __s('Fastlane', 'sprint');

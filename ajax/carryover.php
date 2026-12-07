@@ -2,8 +2,9 @@
 
 /**
  * AJAX handler that carries a SprintItem over to another sprint. Carry-over
- * is additive: the original stays put and a fresh copy is created in the
- * target sprint. Anyone but the target sprint's Scrum Master files a request.
+ * is additive: the original stays put and a copy is made for the target
+ * sprint. The copy waits on the backlog with that sprint proposed, the
+ * Scrum Master assigns it.
  */
 
 if (!defined('GLPI_ROOT')) {
@@ -65,6 +66,8 @@ echo json_encode([
     'item_id'   => $id,
     'new_id'    => $result['new_id'],
     'sprint_id' => $sprintId,
+    'sprint_name' => $result['sprint_name'],
+    'on_backlog'  => $result['on_backlog'],
     // A request is reported as such (current → requested), never as done.
     'requests'  => $result['requested']
         ? GlpiPlugin\Sprint\SprintRequest::describePendingForItem($id)['requests']

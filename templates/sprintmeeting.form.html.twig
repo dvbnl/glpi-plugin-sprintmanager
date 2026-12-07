@@ -76,14 +76,44 @@
            the "Mark as done" row button are wired here. #}
         <script>
         $(function() {
-            // Carry-overs done on this page: { itemId: { sprintId: label } }.
-            // Kept on window so the chips survive an in-place tab refresh.
+            // Carry-overs done on this page: { itemId: { sprintId: { label,
+            // backlog } } }. Kept on window so the chips survive an in-place
+            // tab refresh. The server renders the same chips on a reload.
             window.__sprintMeetingCarried = window.__sprintMeetingCarried || {};
             var carriedTitle = '{{ __('Carried over to %s', 'sprint')|e('js') }}';
+            var carriedBacklogTitle = '{{ __('Carried over to the backlog, proposed for %s. Waiting for the Scrum Master to assign it.', 'sprint')|e('js') }}';
+
+            // Lists that only hold open work (review: "Items still in
+            // progress" and the wrap up). A row leaves once its status is in
+            // the list's data-hide-statuses, and the counters follow.
+            function syncOpenLists() {
+                $('[data-sprint-open-list]').each(function() {
+                    var $list = $(this);
+                    var hide  = String($list.attr('data-hide-statuses') || '').split(',');
+                    $list.find('tr.sprint-review-row').each(function() {
+                        if (hide.indexOf(String(this.getAttribute('data-item-status') || '')) === -1) { return; }
+                        var $gone = $(this);
+                        if ($gone.find(document.activeElement).length) {
+                            var $to = $gone.next('tr.sprint-review-row');
+                            if (!$to.length) { $to = $gone.prev('tr.sprint-review-row'); }
+                            $to.find('button').first().trigger('focus');
+                        }
+                        $gone.remove();
+                    });
+                    var $rows   = $list.find('tr.sprint-review-row');
+                    var carried = $rows.filter(function() { return $(this).find('.sprint-carried-chip').length > 0; }).length;
+                    $list.find('.sprint-open-count').text($rows.length);
+                    $list.find('.sprint-carried-count').text(carried);
+                    $list.find('.sprint-undecided-count').text($rows.length - carried);
+                    $list.find('.sprint-open-body').toggleClass('d-none', $rows.length === 0);
+                    $list.find('.sprint-open-empty').toggleClass('d-none', $rows.length > 0);
+                });
+            }
 
             // Persistent "→ sprint" chip on the row, and that target switched
             // off in the menu, so nobody carries the same item over twice.
-            function markCarried(itemId, sprintId, label) {
+            // onBacklog: the copy waits on the backlog for the Scrum Master.
+            function markCarried(itemId, sprintId, label, onBacklog) {
                 $('tr.sprint-review-row[data-item-id="' + itemId + '"]').each(function() {
                     var $row = $(this);
                     $row.find('.sprint-carry-over-btn').filter(function() {
@@ -93,15 +123,18 @@
                         return String($(this).attr('data-sprint-id')) === String(sprintId);
                     }).length > 0;
                     if (has) { return; }
-                    var $chip = $('<span class="sprint-chip sprint-chip-success sprint-carried-chip ms-1"></span>')
+                    var $chip = $('<span class="sprint-chip sprint-carried-chip ms-1"></span>')
+                        .addClass(onBacklog ? 'sprint-chip-info' : 'sprint-chip-success')
                         .attr('data-sprint-id', sprintId)
-                        .attr('title', carriedTitle.replace('%s', label))
+                        .attr('title', (onBacklog ? carriedBacklogTitle : carriedTitle).replace('%s', label))
                         .text('→ ' + label);
+                    if (onBacklog) { $chip.prepend('<i class="fas fa-inbox" aria-hidden="true"></i>'); }
                     var $fold = $row.find('.sprint-review-fold').first();
                     if ($fold.length) { $fold.before($chip); return; }
                     var $link = $row.find('td a[href*="sprintitem.form.php"]').not('.btn, .dropdown-item').first();
                     if ($link.length) { $link.after($chip); }
                 });
+                syncOpenLists();
             }
 
             // After an in-place refresh of this tab: put the item filters
@@ -110,7 +143,8 @@
                 Object.keys(window.__sprintMeetingCarried).forEach(function(itemId) {
                     var targets = window.__sprintMeetingCarried[itemId] || {};
                     Object.keys(targets).forEach(function(sprintId) {
-                        markCarried(itemId, sprintId, targets[sprintId]);
+                        var t = targets[sprintId] || {};
+                        markCarried(itemId, sprintId, t.label, t.backlog);
                     });
                 });
 
@@ -166,12 +200,14 @@
             $(document).ajaxSuccess(function(ev, xhr, settings) {
                 if (!settings || !/updateitemquick\.php|updatestatus\.php/.test(String(settings.url || ''))) { return; }
                 setTimeout(syncStatusPills, 60);
+                // After the row flash, so the change is seen before it leaves.
+                setTimeout(syncOpenLists, 900);
             });
 
             // Carry over to another sprint: AJAX so the meeting board
             // confirms in place instead of a full page reload. The original
-            // row stays — carrying over is additive. Anyone but the target
-            // sprint's Scrum Master files a request, reported as such.
+            // row stays — carrying over is additive. The copy waits on the
+            // backlog with the target sprint proposed (chip with an inbox).
             function runCarryOver($btn, itemId, sprintId, sprintLbl, split) {
                 var $row = $('tr.sprint-review-row[data-item-id="' + itemId + '"]');
                 $btn.addClass('disabled').attr('aria-disabled', 'true');
@@ -211,10 +247,11 @@
                     } else if (resp && resp.success) {
                         toast(resp.message, 'success');
                         flashRow($row, 'sprint-row-flash-success');
+                        var chipLbl = resp.sprint_name ? String(resp.sprint_name) : sprintLbl;
                         var carried = window.__sprintMeetingCarried;
                         carried[itemId] = carried[itemId] || {};
-                        carried[itemId][sprintId] = sprintLbl;
-                        markCarried(itemId, sprintId, sprintLbl);
+                        carried[itemId][sprintId] = { label: chipLbl, backlog: !!resp.on_backlog };
+                        markCarried(itemId, sprintId, chipLbl, !!resp.on_backlog);
                     } else {
                         toast(resp && resp.message ? resp.message : '{{ __('Could not carry the item over to the target sprint', 'sprint')|e('js') }}', 'error');
                     }
@@ -242,6 +279,40 @@
                 } else {
                     window.location.reload();
                 }
+            }
+
+            // Marked as done: update the row where it stands (status pill,
+            // "linked item open" badge, the button itself) and re-run the
+            // filters, so the page and the scroll position stay put. Returns
+            // false when the row is not on the page, and the tab reloads.
+            function applyDone(itemId, resp) {
+                var $row = $('tr.sprint-review-row[data-item-id="' + itemId + '"]');
+                if (!$row.length) { return false; }
+                var label = $('.sprint-filter-bar .sf-status option[value="done"]').first().text() || 'done';
+                $row.attr('data-item-status', 'done').data('item-status', 'done');
+                $row.attr('data-item-status-label', label).data('item-status-label', label);
+                $row.find('.sprint-review-status').text(label);
+                syncStatusPills();
+                $row.find('.sprint-review-unclosed-badge').remove();
+                var badge = resp && resp.linked_open_badge_html ? String(resp.linked_open_badge_html) : '';
+                if (badge !== '') { $row.find('.sprint-review-status').after(' ' + badge); }
+                $row.toggleClass('sprint-review-unclosed', badge !== '');
+                // The item can be on the page more than once (walkthrough plus
+                // the open lists): focus stays in the row that was clicked.
+                $row.find('.sprint-mark-done-btn').each(function() {
+                    var $btn = $(this);
+                    var $next = $btn.is(document.activeElement) ? $btn.siblings('.sprint-quick-edit-btn').first() : $();
+                    $btn.remove();
+                    if ($next.length) { $next.trigger('focus'); }
+                });
+                $row.closest('table').each(function() {
+                    var cls = (this.className.match(/sprint-review-(fastlane|regular)/) || [])[0];
+                    var sel = cls ? document.querySelector('.sprint-filter-bar[data-target="' + cls + '"] .sf-status') : null;
+                    if (sel) { sel.dispatchEvent(new Event('change', { bubbles: true })); }
+                });
+                flashRow($row, 'sprint-row-flash-success');
+                setTimeout(syncOpenLists, 900);
+                return true;
             }
 
             // Fallback when the shared status dialogs are not on the page:
@@ -284,7 +355,7 @@
                     }
                     if (resp && resp.success) {
                         toast(esc(resp.message), 'success');
-                        refreshMeeting();
+                        if (!applyDone(itemId, resp)) { refreshMeeting(); }
                         return;
                     }
                     $btn.prop('disabled', false);
@@ -313,7 +384,7 @@
                         return;
                     }
                     if (resp && resp.message) { toast(esc(resp.message), 'success'); }
-                    refreshMeeting();
+                    if (!applyDone($btn.data('item-id'), resp)) { refreshMeeting(); }
                 });
             }
 
@@ -342,7 +413,7 @@
                     });
                     return;
                 }
-                var msg = '{{ __('Carry this item over to: %s ? The original stays in the current sprint.', 'sprint')|e('js') }}'.replace('%s', sprintLbl);
+                var msg = '{{ __('Carry this item over to: %s ? A copy goes to the backlog with that sprint proposed. The original stays in the current sprint.', 'sprint')|e('js') }}'.replace('%s', sprintLbl);
                 var go  = function() { runCarryOver($btn, itemId, sprintId, sprintLbl, {}); };
                 if (typeof window.sprintConfirm === 'function') {
                     window.sprintConfirm(msg, go);

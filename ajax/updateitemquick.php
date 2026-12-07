@@ -225,14 +225,14 @@ if ($carryOverSprintId > 0) {
         $carryOverSprintId = 0;
     } else {
         // Optional split from the carry-over dialog: the share that
-        // moves on; absent means an unowned copy at 0, as before.
+        // moves on; absent means a copy at 0, to be re-estimated.
         $carryCapacity = isset($_POST['carry_capacity']) && $_POST['carry_capacity'] !== '' ? (float)$_POST['carry_capacity'] : null;
         $carryCredits  = isset($_POST['carry_credits']) && $_POST['carry_credits'] !== '' ? (float)$_POST['carry_credits'] : null;
         // Moving credits takes the same right as editing them.
         if (!GlpiPlugin\Sprint\SprintCustomer::canUseCredits()) {
             $carryCredits = $carryCapacity !== null ? 0.0 : null;
         }
-        // The target sprint's Scrum Master carries over; anyone else asks.
+        // Lands on the backlog with the target sprint proposed.
         $carry = GlpiPlugin\Sprint\SprintItem::carryOverOrRequest(
             (int)$_POST['id'],
             $carryOverSprintId,

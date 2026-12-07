@@ -65,6 +65,13 @@ class SprintCredits extends CommonGLPI
         self::renderUnassigned($cid > 0 ? 0.0 : array_sum(SprintCustomer::unassignedUsage()));
         self::renderCustomerTable($balances, $funding, $filter);
 
+        // Forecast: the planned and running sprints.
+        self::sectionTitle('fas fa-binoculars', __('Forecast', 'sprint'),
+            __('Planned and running sprints against the agreed volume. Nothing here is final until the sprint completes.', 'sprint'));
+        // Sprint by sprint first, then what it adds up to per customer.
+        SprintCreditPlan::render($cid);
+        self::renderForecast($funding, $balances);
+
         // History: what the sprints in the chosen period did.
         self::sectionTitle('fas fa-clock-rotate-left', __('History', 'sprint'),
             __('What the completed and running sprints in the chosen period claimed, what lapsed and what was booked.', 'sprint'),
@@ -74,10 +81,6 @@ class SprintCredits extends CommonGLPI
         self::renderExpiry($window, $funding, $balances);
         self::renderLedger($cid, self::periodStart($filter['period']));
 
-        // Forecast: the planned and running sprints.
-        self::sectionTitle('fas fa-binoculars', __('Forecast', 'sprint'),
-            __('Planned and running sprints against the agreed volume. Nothing here is final until the sprint completes.', 'sprint'));
-        self::renderForecast($funding, $balances);
     }
 
     // =========================================================================

@@ -3,6 +3,8 @@
    post to front/sprintagility.form.php with _ajax=1. #}
 
 {% set is_retro = guided.meeting_type == 'retrospective' %}
+{# Item rows for the rail's own lists: same macros as the walkthrough tables. #}
+{% import '@sprint/meeting/items_tables.html.twig' as mt %}
 
 {% macro imp_row(row, categories, opts) %}
 {# Retro input after voting: promoted rows became an action, the rest is
@@ -209,6 +211,33 @@
                     {% include '@sprint/meeting/items_tables.html.twig' %}
                 </div>
 
+                {% elseif block == 'open_items' %}
+                {# Everything that is neither done nor blocked, as full item
+                   rows: mark done, quick edit, carry over. A row leaves the
+                   list once it is done or blocked (sprintmeeting.form). #}
+                {% set open_rows = guided.open_items|default([]) %}
+                <div class="sprint-phase-block" data-sprint-open-list data-hide-statuses="done,blocked">
+                    <div class="sprint-open-body{{ open_rows|length == 0 ? ' d-none' : '' }}">
+                        <div class="sprint-small text-muted mb-2">
+                            <i class="fas fa-hourglass-half me-1" aria-hidden="true"></i>{{ __('Not on Done or Blocked', 'sprint') }}:
+                            <span class="badge bg-secondary sprint-open-count">{{ open_rows|length }}</span>
+                        </div>
+                        <div class="sprint-review-scroll">
+                            <table class="table table-striped table-hover mb-0 sprint-review-table sprint-review-open">
+                                {{ mt.items_thead() }}
+                                <tbody>
+                                    {% for si in open_rows %}
+                                    {{ mt.item_row(si, si.is_fastlane, item_statuses, member_options, move_target_sprints|default({}), is_scrum_master|default(false)) }}
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="text-success sprint-open-empty{{ open_rows|length > 0 ? ' d-none' : '' }}">
+                        <i class="fas fa-check-circle me-1" aria-hidden="true"></i>{{ __('Every item is done or blocked.', 'sprint') }}
+                    </div>
+                </div>
+
                 {% elseif block == 'done_items' %}
                 <div class="sprint-phase-block">
                     {% if guided.done_by_owner|default({})|length > 0 %}
@@ -222,7 +251,7 @@
                                 <ul class="mb-0 ps-3">
                                     {% for si in items %}
                                     <li class="mb-1">
-                                        <a href="{{ si.url }}">{{ si.name }}</a>
+                                        <a href="{{ si.url }}">{{ si.name }}</a>{{ si.project_suffix_html|default('')|raw }}
                                         <span class="text-muted sprint-small">({{ si.story_points }} SP)</span>
                                     </li>
                                     {% endfor %}
@@ -237,34 +266,37 @@
                 </div>
 
                 {% elseif block == 'carryover_summary' %}
-                <div class="sprint-phase-block">
-                    {% if guided.unfinished_items|default([])|length > 0 %}
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-1">
-                            <thead><tr>
-                                <th>{{ __('Name') }}</th>
-                                <th>{{ __('Status') }}</th>
-                                <th>{{ __('Owner', 'sprint') }}</th>
-                                <th>{{ __('Note', 'sprint') }}</th>
-                            </tr></thead>
-                            <tbody>
-                                {% for si in guided.unfinished_items %}
-                                <tr>
-                                    <td><a href="{{ si.url }}">{{ si.name }}</a></td>
-                                    <td><span class="sprint-badge sprint-status-{{ si.status|replace({'_': '-'}) }}">{{ item_statuses[si.status]|default(si.status) }}</span></td>
-                                    <td>{{ member_options[si.users_id]|default('—') }}</td>
-                                    <td class="sprint-small text-muted">{{ si.note }}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
+                {# What is not done, as full item rows: the "→ sprint" chips
+                   show where work was carried over to, and the row menu
+                   carries over or sends back to the backlog right here. #}
+                {% set left_rows = guided.unfinished_items|default([]) %}
+                <div class="sprint-phase-block" data-sprint-open-list data-hide-statuses="done">
+                    <div class="sprint-open-body{{ left_rows|length == 0 ? ' d-none' : '' }}">
+                        <div class="d-flex flex-wrap align-items-center gap-3 sprint-small text-muted mb-2">
+                            <span><i class="fas fa-hourglass-half me-1" aria-hidden="true"></i>{{ __('Not done', 'sprint') }}:
+                                <span class="badge bg-secondary sprint-open-count">{{ left_rows|length }}</span></span>
+                            <span><i class="fas fa-forward me-1" aria-hidden="true"></i>{{ __('Carried over', 'sprint') }}:
+                                <span class="badge bg-green-lt sprint-carried-count">{{ left_rows|filter(si => si.carried_to|default([])|length > 0)|length }}</span></span>
+                            <span><i class="fas fa-circle-question me-1" aria-hidden="true"></i>{{ __('No decision yet', 'sprint') }}:
+                                <span class="badge bg-yellow-lt sprint-undecided-count">{{ left_rows|filter(si => si.carried_to|default([])|length == 0)|length }}</span></span>
+                        </div>
+                        <div class="sprint-review-scroll">
+                            <table class="table table-striped table-hover mb-1 sprint-review-table sprint-review-wrapup">
+                                {{ mt.items_thead() }}
+                                <tbody>
+                                    {% for si in left_rows %}
+                                    {{ mt.item_row(si, si.is_fastlane, item_statuses, member_options, move_target_sprints|default({}), is_scrum_master|default(false)) }}
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="sprint-small text-muted">
+                            <i class="fas fa-circle-info me-1" aria-hidden="true"></i>{{ __('Carry over or send back to the backlog from the menu at the end of a row. A carried-over item waits on the backlog with the chosen sprint proposed, until the Scrum Master assigns it.', 'sprint') }}
+                        </div>
                     </div>
-                    <div class="sprint-small text-muted">
-                        <i class="fas fa-circle-info me-1" aria-hidden="true"></i>{{ __('Use the carry-over and back-to-backlog actions in the walkthrough phase to decide where these items go.', 'sprint') }}
+                    <div class="text-success sprint-open-empty{{ left_rows|length > 0 ? ' d-none' : '' }}">
+                        <i class="fas fa-check-circle me-1" aria-hidden="true"></i>{{ __('Everything is done — nothing to carry over.', 'sprint') }}
                     </div>
-                    {% else %}
-                    <div class="text-success"><i class="fas fa-check-circle me-1" aria-hidden="true"></i>{{ __('Everything is done — nothing to carry over.', 'sprint') }}</div>
-                    {% endif %}
                 </div>
 
                 {% elseif block == 'prev_actions' %}

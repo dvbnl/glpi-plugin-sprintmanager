@@ -91,6 +91,10 @@ class Config extends CommonDBTM
      */
     public static function getConfig(): array
     {
+        // Read once per request: the list renderers ask for a setting per row.
+        if (self::$config !== null) {
+            return self::$config;
+        }
         $defaults = [
             self::CFG_SCRUM_MASTER_CAPACITY => 0,
             self::CFG_REPORT_LOGO_URL       => '',
@@ -110,7 +114,17 @@ class Config extends CommonDBTM
             self::CFG_RETRO_VOTES           => 3,
         ];
         $stored = GlpiConfig::getConfigurationValues(self::CONTEXT);
-        return array_merge($defaults, $stored);
+        return self::$config = array_merge($defaults, $stored);
+    }
+
+    /** @var array<string,mixed>|null per-request copy of getConfig() */
+    private static ?array $config = null;
+
+    /** Store settings and drop the per-request copy, so a re-read sees them. */
+    private static function store(array $values): void
+    {
+        GlpiConfig::setConfigurationValues(self::CONTEXT, $values);
+        self::$config = null;
     }
 
     /**
@@ -299,7 +313,7 @@ class Config extends CommonDBTM
             $out[$newId] = ($input['credit_new_level'] ?? '') === 'manage' ? 'manage' : 'view';
         }
 
-        GlpiConfig::setConfigurationValues(self::CONTEXT, [
+        self::store([
             self::CFG_CREDIT_MANAGERS => json_encode($out),
         ]);
     }
@@ -350,7 +364,7 @@ class Config extends CommonDBTM
                 $clean[$categoryId] = ['min' => $min, 'max' => $max];
             }
         }
-        GlpiConfig::setConfigurationValues(self::CONTEXT, [
+        self::store([
             self::CFG_CATEGORY_DEFAULT_LIMITS => json_encode($clean),
         ]);
     }
@@ -389,7 +403,7 @@ class Config extends CommonDBTM
             }
         }
         if ($values) {
-            GlpiConfig::setConfigurationValues(self::CONTEXT, $values);
+            self::store($values);
         }
     }
 
